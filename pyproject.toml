@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dte-sii-cl"
+version = "0.1.0"
+description = "Open-source Python library & CLI for Chilean Electronic Invoicing (SII DTE v1.0, XMLDSig, TED PDF417, Maullín certification, RCV, and Mercado Público)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "JBV Ingeniería y Montajes SpA", email = "contacto@jbvingenieria.cl"},
+]
+keywords = ["chile", "sii", "dte", "facturacion-electronica", "xmldsig", "pdf417", "mercadopublico", "rcv"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Financial :: Accounting",
+]
+dependencies = [
+    "cryptography>=42.0.0",
+    "httpx>=0.27.0",
+    "lxml>=5.0.0",
+    "pdf417gen>=0.8.0",
+    "pillow>=10.0.0",
+    "reportlab>=4.0.0",
+]
+
+[project.urls]
+Homepage = "https://jbvingenieria.cl/"
+Documentation = "https://github.com/jabenoitv/dte-sii-cl#readme"
+Repository = "https://github.com/jabenoitv/dte-sii-cl"
+
+[project.scripts]
+dte-sii-certificar = "dte_sii.cli_certificar:main"
+
+[tool.setuptools.packages.find]
+include = ["dte_sii*", "conectores_chile*"]
+
+[tool.setuptools.package-data]
+dte_sii = ["schemas/*.xsd"]

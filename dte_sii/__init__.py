@@ -1,0 +1,101 @@
+"""Motor propio de Facturación Electrónica SII (DTE v1.0) — JBV Montajes SpA.
+
+100% propietario de JBV Montajes SpA (licencia MIT/BSD sobre librerías estándar: lxml, cryptography, pdf417gen, reportlab).
+Cumple con:
+- Esquemas oficiales del SII (DTE_v10.xsd, EnvioDTE_v10.xsd, SiiTypes_v10.xsd, xmldsig_v10.xsd).
+- Resolución Exenta SII N° 80/2014, N° 99/2014, N° 100/2014, N° 58/2017 (vigencia CAF 6 meses) y N° 144/2026 (Guía 52 con PatenteCarro, FchSalida, HraSalida, FchLlegada).
+- Timbre Electrónico DTE (<TED version="1.0">) firmado en RSA-SHA1 sobre <DD> aplanado en ISO-8859-1.
+- Firma electrónica XMLDSig (C14N http://www.w3.org/TR/2001/REC-xml-c14n-20010315 + rsa-sha1) en <DTE> y <EnvioDTE>.
+"""
+from .modelos import (
+    ChoferTransporte,
+    DatosTransporte,
+    DescuentoRecargoGlobal,
+    DocumentoDTE,
+    EmisorDTE,
+    ItemDetalle,
+    ReceptorDTE,
+    ReferenciaDTE,
+    normalizar_rut,
+    validar_rut,
+)
+from .caf import AlmacenCAF, CAFInfo, ErrorCAF, parsear_caf_xml
+from .ted import construir_ted_xml, verificar_ted_xml
+from .firma import CertFirma, firmar_dte_xml, firmar_envio_dte_xml, verificar_firma_xmldsig
+from .xml_dte import ErrorDTE, construir_dte, construir_envio_dte, validar_contra_xsd
+from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
+from .cliente_sii import (
+    ClienteSII,
+    ErrorAmbienteSII,
+    ErrorClienteSII,
+    EstadoDTESII,
+    EstadoEnvioSII,
+    RespuestaUploadSII,
+    construir_get_token_firmado,
+    construir_multipart_dte_upload,
+)
+from .intercambio import (
+    DetalleRecepcionDTE,
+    RecepcionEnvioDTE,
+    ReciboMercaderiaDTE,
+    ResultadoComercialDTE,
+    construir_envio_recibos,
+    construir_respuesta_envio,
+)
+from .certificacion import (
+    CasoSetPruebas,
+    construir_documentos_set_pruebas,
+    construir_envio_set_pruebas,
+    generar_documentos_simulacion,
+    parsear_set_pruebas_txt,
+    procesar_envio_intercambio_recibido,
+)
+
+__all__ = [
+    "AlmacenCAF",
+    "CAFInfo",
+    "CasoSetPruebas",
+    "CertFirma",
+    "ChoferTransporte",
+    "ClienteSII",
+    "DatosTransporte",
+    "DescuentoRecargoGlobal",
+    "DetalleRecepcionDTE",
+    "DocumentoDTE",
+    "EmisorDTE",
+    "ErrorAmbienteSII",
+    "ErrorCAF",
+    "ErrorClienteSII",
+    "ErrorDTE",
+    "EstadoDTESII",
+    "EstadoEnvioSII",
+    "ItemDetalle",
+    "RecepcionEnvioDTE",
+    "ReceptorDTE",
+    "ReciboMercaderiaDTE",
+    "ReferenciaDTE",
+    "RespuestaUploadSII",
+    "ResultadoComercialDTE",
+    "construir_documentos_set_pruebas",
+    "construir_dte",
+    "construir_envio_dte",
+    "construir_envio_recibos",
+    "construir_envio_set_pruebas",
+    "construir_get_token_firmado",
+    "construir_multipart_dte_upload",
+    "construir_respuesta_envio",
+    "construir_ted_xml",
+    "firmar_dte_xml",
+    "firmar_envio_dte_xml",
+    "generar_documentos_simulacion",
+    "generar_pdf417_png_bytes",
+    "normalizar_rut",
+    "parsear_caf_xml",
+    "parsear_set_pruebas_txt",
+    "procesar_envio_intercambio_recibido",
+    "renderizar_pdf_dte",
+    "validar_contra_xsd",
+    "validar_rut",
+    "verificar_firma_xmldsig",
+    "verificar_ted_xml",
+]
