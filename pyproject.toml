@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Open-source Python library & CLI for Chilean Electronic Invoicing (SII DTE v1.0, XMLDSig, TED PDF417, Maullín certification, RCV, and Mercado Público)."
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = {text = "AGPL-3.0-or-later"}
 authors = [
     {name = "JBV Ingeniería y Montajes SpA", email = "contacto@jbvingenieria.cl"},
 ]
@@ -16,7 +16,7 @@ keywords = ["chile", "sii", "dte", "facturacion-electronica", "xmldsig", "pdf417
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
+    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",

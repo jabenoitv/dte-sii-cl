@@ -1,6 +1,6 @@
-"""Motor propio de Facturación Electrónica SII (DTE v1.0) — JBV Montajes SpA.
+"""Motor de Facturación Electrónica SII (DTE v1.0) — JBV Ingeniería y Montajes SpA.
 
-100% propietario de JBV Montajes SpA (licencia MIT/BSD sobre librerías estándar: lxml, cryptography, pdf417gen, reportlab).
+Licencia dual: AGPL-3.0-or-later o Licencia Comercial de JBV Ingeniería y Montajes SpA (ver LICENSE y COMMERCIAL-LICENSE.md).
 Cumple con:
 - Esquemas oficiales del SII (DTE_v10.xsd, EnvioDTE_v10.xsd, SiiTypes_v10.xsd, xmldsig_v10.xsd).
 - Resolución Exenta SII N° 80/2014, N° 99/2014, N° 100/2014, N° 58/2017 (vigencia CAF 6 meses) y N° 144/2026 (Guía 52 con PatenteCarro, FchSalida, HraSalida, FchLlegada).

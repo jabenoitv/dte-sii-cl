@@ -1,9 +1,9 @@
 # dte-sii-cl
 
 **Open-source Python SDK & CLI for Chilean Electronic Invoicing (SII DTE v1.0), Maullín Certification, Purchase/Sales Ledger (RCV), and Mercado Público.**  
-*Motor Python MIT para Facturación Electrónica SII Chile (DTE v1.0, XMLDSig, TED PDF417, Certificación Maullín, RCV y Mercado Público).*
+*Motor Python AGPL-3.0 para Facturación Electrónica SII Chile (DTE v1.0, XMLDSig, TED PDF417, Certificación Maullín, RCV y Mercado Público).*
 
-Built and maintained by [JBV Ingeniería y Montajes SpA](https://jbvingenieria.cl/).
+Built and maintained by [JBV Ingeniería y Montajes SpA](https://jbvingenieria.cl/). Dual-licensed under **AGPL-3.0** and a **Commercial License** for proprietary/closed-source SaaS deployments.
 
 ---
 
@@ -118,6 +118,9 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 ---
 
-## License
+## License / Licencia
 
-MIT — see [LICENSE](LICENSE).
+Dual-licensed by **JBV Ingeniería y Montajes SpA**:
+
+1. **Open Source (`AGPL-3.0-or-later`):** Free to use, study, modify, and share under the GNU Affero General Public License v3.0 — see [LICENSE](LICENSE). If you run this software as a network service / SaaS / API for third parties, AGPL-3.0 requires you to release the full corresponding source code of your service under the same license.
+2. **Commercial License:** Want to embed `dte-sii-cl` in a proprietary / closed-source commercial SaaS or ERP without AGPL-3.0 obligations? Contact `contacto@jbvingenieria.cl` — see [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
