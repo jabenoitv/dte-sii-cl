@@ -30,6 +30,13 @@ from .boleta import (
     construir_envio_boleta,
     firmar_envio_boleta_xml,
 )
+from .rvd import (
+    ResumenConsumo,
+    construir_consumo_folios,
+    construir_rvd_desde_boletas,
+    firmar_consumo_folios_xml,
+    resumir_boletas,
+)
 from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
 from .cliente_boleta import (
     ClienteBoletaREST,
@@ -86,6 +93,7 @@ __all__ = [
     "EstadoEnvioSII",
     "ItemDetalle",
     "RecepcionEnvioDTE",
+    "ResumenConsumo",
     "ReceptorBoleta",
     "ReceptorDTE",
     "ReciboMercaderiaDTE",
@@ -94,10 +102,12 @@ __all__ = [
     "RespuestaUploadSII",
     "ResultadoComercialDTE",
     "construir_boleta",
+    "construir_consumo_folios",
     "construir_documentos_set_pruebas",
     "construir_dte",
     "construir_envio_boleta",
     "construir_envio_dte",
+    "construir_rvd_desde_boletas",
     "construir_envio_recibos",
     "construir_envio_set_pruebas",
     "construir_get_token_firmado",
@@ -105,6 +115,7 @@ __all__ = [
     "construir_request_envio_boleta",
     "construir_respuesta_envio",
     "construir_ted_xml",
+    "firmar_consumo_folios_xml",
     "firmar_dte_xml",
     "firmar_envio_boleta_xml",
     "firmar_envio_dte_xml",
@@ -115,6 +126,7 @@ __all__ = [
     "parsear_respuesta_envio_boleta",
     "parsear_set_pruebas_txt",
     "procesar_envio_intercambio_recibido",
+    "resumir_boletas",
     "renderizar_pdf_dte",
     "validar_contra_xsd",
     "validar_rut",

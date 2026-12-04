@@ -31,7 +31,7 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
 | F1 | Modelos 39/41 + construcción XML boleta + XSD oficiales + tests offline | No | ✅ hecho |
 | F2 | Sobre `EnvioBOLETA` + carátula + validación XSD | No | ✅ hecho |
 | F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | 🔨 cliente offline ✅ · envío real supervisado |
-| F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | Pendiente (supervisado) |
+| F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | 🔨 reporte offline ✅ · envío real supervisado |
 | F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | Pendiente (supervisado) |
 | F6 | PDF de boleta (formato voucher) | No | Opcional |
 
@@ -68,5 +68,13 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
   real a Maullín es el paso supervisado. OJO: el parseo del JSON de respuesta es defensivo y se
   afinará con la primera respuesta real; un SDK secundario sugería SOAP para certificar (sin verificar)
   — a confirmar en F5 contra la doc del SII.
-- Pendiente de Javier para F3(envío real)–F5 (tocan SII, supervisados): CAF real de boleta (39/41) de
-  Maullín, set de pruebas de boleta, y clave del `.pfx` (nunca en chat). F4 necesita el XSD del RVD.
+- 2026-12-04: **F4 — RVD (Reporte de Ventas Diarias) construido y auto-auditado OFFLINE.** Nuevo módulo
+  `dte_sii/rvd.py` (`ResumenConsumo`, `resumir_boletas`, `construir_consumo_folios`,
+  `construir_rvd_desde_boletas`, `firmar_consumo_folios_xml`). Arma el `<ConsumoFolios>` del día
+  (carátula + 1..3 `Resumen` por tipo 39/41/61 con montos, folios emitidos/anulados/utilizados y rangos
+  contiguos), lo firma sobre `<DocumentoConsumoFolios>` y **valida contra `ConsumoFolio_v10.xsd`** (ya en
+  el repo). `resumir_boletas` deriva los resúmenes de las boletas del día. `tests/test_rvd_f4.py` 7/7;
+  suite completa **47/47 ✅**. Cero red. Falta el **envío REST del RVD** (análogo a F3, endpoint
+  `boleta.electronica.*`) — supervisado, junto con el envío real de boletas.
+- Pendiente de Javier para F3/F4(envío real)–F5 (tocan SII, supervisados): CAF real de boleta (39/41) de
+  Maullín, set de pruebas de boleta, y clave del `.pfx` (nunca en chat).
