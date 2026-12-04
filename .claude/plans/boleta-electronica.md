@@ -30,7 +30,7 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
 |------|-----|----------|--------|
 | F1 | Modelos 39/41 + construcción XML boleta + XSD oficiales + tests offline | No | ✅ hecho |
 | F2 | Sobre `EnvioBOLETA` + carátula + validación XSD | No | ✅ hecho |
-| F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | Pendiente (supervisado) |
+| F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | 🔨 cliente offline ✅ · envío real supervisado |
 | F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | Pendiente (supervisado) |
 | F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | Pendiente (supervisado) |
 | F6 | PDF de boleta (formato voucher) | No | Opcional |
@@ -57,5 +57,16 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
   `<SetDTE>`) y **validan contra `EnvioBOLETA_v11.xsd`**. Montos de línea brutos → desglose Neto/IVA
   con tie-out exacto; `<Totales>` sin `TasaIVA` (regla boleta). Tests: `tests/test_boleta.py` 8/8 ✅,
   suite completa **33/33 ✅**. Cero red. **STOP del loop: pasa a revisión humana para F3+ (supervisado).**
-- Pendiente de Javier para F3–F5 (tocan SII, supervisados): CAF real de boleta (39/41) de Maullín,
-  set de pruebas de boleta, y clave del `.pfx` (nunca en chat). F4 necesita el XSD del RVD.
+- 2026-12-04: **F3 — cliente REST de envío construido y auto-auditado OFFLINE.** Nuevo módulo
+  `dte_sii/cliente_boleta.py` (`ClienteBoletaREST`, `RespuestaEnvioBoleta`,
+  `construir_request_envio_boleta`, `parsear_respuesta_envio_boleta`). Endpoint verificado:
+  POST `https://{pangal|rahue}.sii.cl/recursos/v1/boleta.electronica.envio`, multipart
+  `rutSender/dvSender/rutCompany/dvCompany/archivo`, `Cookie: TOKEN=…`; reutiliza el multipart y el
+  flujo Semilla/Token SOAP ya certificados. Mismos interruptores de seguridad (prod exige
+  `SII_HABILITAR_PRODUCCION` + bloqueo de CAF `<IDK>100</IDK>`). `tests/test_cliente_boleta_f3.py`
+  7/7 con transporte inyectado; suite completa **40/40 ✅**. **NO se envió nada: cero red.** El envío
+  real a Maullín es el paso supervisado. OJO: el parseo del JSON de respuesta es defensivo y se
+  afinará con la primera respuesta real; un SDK secundario sugería SOAP para certificar (sin verificar)
+  — a confirmar en F5 contra la doc del SII.
+- Pendiente de Javier para F3(envío real)–F5 (tocan SII, supervisados): CAF real de boleta (39/41) de
+  Maullín, set de pruebas de boleta, y clave del `.pfx` (nunca en chat). F4 necesita el XSD del RVD.

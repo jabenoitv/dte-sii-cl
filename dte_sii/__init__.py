@@ -31,6 +31,12 @@ from .boleta import (
     firmar_envio_boleta_xml,
 )
 from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
+from .cliente_boleta import (
+    ClienteBoletaREST,
+    RespuestaEnvioBoleta,
+    construir_request_envio_boleta,
+    parsear_respuesta_envio_boleta,
+)
 from .cliente_sii import (
     ClienteSII,
     ErrorAmbienteSII,
@@ -65,6 +71,7 @@ __all__ = [
     "CasoSetPruebas",
     "CertFirma",
     "ChoferTransporte",
+    "ClienteBoletaREST",
     "ClienteSII",
     "DatosTransporte",
     "DescuentoRecargoGlobal",
@@ -83,6 +90,7 @@ __all__ = [
     "ReceptorDTE",
     "ReciboMercaderiaDTE",
     "ReferenciaDTE",
+    "RespuestaEnvioBoleta",
     "RespuestaUploadSII",
     "ResultadoComercialDTE",
     "construir_boleta",
@@ -94,6 +102,7 @@ __all__ = [
     "construir_envio_set_pruebas",
     "construir_get_token_firmado",
     "construir_multipart_dte_upload",
+    "construir_request_envio_boleta",
     "construir_respuesta_envio",
     "construir_ted_xml",
     "firmar_dte_xml",
@@ -103,6 +112,7 @@ __all__ = [
     "generar_pdf417_png_bytes",
     "normalizar_rut",
     "parsear_caf_xml",
+    "parsear_respuesta_envio_boleta",
     "parsear_set_pruebas_txt",
     "procesar_envio_intercambio_recibido",
     "renderizar_pdf_dte",
