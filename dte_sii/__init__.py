@@ -23,6 +23,13 @@ from .caf import AlmacenCAF, CAFInfo, ErrorCAF, parsear_caf_xml
 from .ted import construir_ted_xml, verificar_ted_xml
 from .firma import CertFirma, firmar_dte_xml, firmar_envio_dte_xml, verificar_firma_xmldsig
 from .xml_dte import ErrorDTE, construir_dte, construir_envio_dte, validar_contra_xsd
+from .boleta import (
+    BoletaElectronica,
+    ReceptorBoleta,
+    construir_boleta,
+    construir_envio_boleta,
+    firmar_envio_boleta_xml,
+)
 from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
 from .cliente_sii import (
     ClienteSII,
@@ -53,6 +60,7 @@ from .certificacion import (
 
 __all__ = [
     "AlmacenCAF",
+    "BoletaElectronica",
     "CAFInfo",
     "CasoSetPruebas",
     "CertFirma",
@@ -71,13 +79,16 @@ __all__ = [
     "EstadoEnvioSII",
     "ItemDetalle",
     "RecepcionEnvioDTE",
+    "ReceptorBoleta",
     "ReceptorDTE",
     "ReciboMercaderiaDTE",
     "ReferenciaDTE",
     "RespuestaUploadSII",
     "ResultadoComercialDTE",
+    "construir_boleta",
     "construir_documentos_set_pruebas",
     "construir_dte",
+    "construir_envio_boleta",
     "construir_envio_dte",
     "construir_envio_recibos",
     "construir_envio_set_pruebas",
@@ -86,6 +97,7 @@ __all__ = [
     "construir_respuesta_envio",
     "construir_ted_xml",
     "firmar_dte_xml",
+    "firmar_envio_boleta_xml",
     "firmar_envio_dte_xml",
     "generar_documentos_simulacion",
     "generar_pdf417_png_bytes",
