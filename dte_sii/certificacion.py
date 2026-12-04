@@ -91,8 +91,15 @@ class CasoSetPruebas:
     descuento_global_pct: float = 0.0
 
 
-def parsear_set_pruebas_txt(contenido_txt: str) -> list[CasoSetPruebas]:
-    """Parsea el archivo `.txt` de un Set de Pruebas del SII y devuelve la lista ordenada de `CasoSetPruebas`."""
+def parsear_set_pruebas_txt(
+    contenido_txt: str,
+    mapa_tipos: Optional[dict[str, int]] = None,
+) -> list[CasoSetPruebas]:
+    """Parsea el archivo `.txt` de un Set de Pruebas del SII y devuelve la lista ordenada de `CasoSetPruebas`.
+
+    `mapa_tipos` permite reconocer glosas de otros sets (p.ej. boleta 39/41); por defecto usa el de factura.
+    """
+    mapa = mapa_tipos or MAPA_TIPOS_SET
     texto = (contenido_txt or "").replace("\r\n", "\n").replace("\r", "\n")
     bloques = re.split(r"(?=^CASO\s+[\w-]+)", texto, flags=re.M)
     casos: list[CasoSetPruebas] = []
@@ -164,14 +171,14 @@ def parsear_set_pruebas_txt(contenido_txt: str) -> list[CasoSetPruebas]:
             else:
                 idx += 1
 
-        if tipo_glosa not in MAPA_TIPOS_SET:
+        if tipo_glosa not in mapa:
             raise ValueError(f"Tipo de documento '{tipo_glosa}' en CASO {codigo_caso} no reconocido")
 
         casos.append(
             CasoSetPruebas(
                 codigo_caso=codigo_caso,
                 tipo_documento_glosa=tipo_glosa,
-                tipo_dte=MAPA_TIPOS_SET[tipo_glosa],
+                tipo_dte=mapa[tipo_glosa],
                 motivo_traslado=motivo,
                 traslado_por=traslado_por,
                 caso_referenciado=caso_ref,

@@ -23,7 +23,27 @@ from .caf import AlmacenCAF, CAFInfo, ErrorCAF, parsear_caf_xml
 from .ted import construir_ted_xml, verificar_ted_xml
 from .firma import CertFirma, firmar_dte_xml, firmar_envio_dte_xml, verificar_firma_xmldsig
 from .xml_dte import ErrorDTE, construir_dte, construir_envio_dte, validar_contra_xsd
-from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
+from .boleta import (
+    BoletaElectronica,
+    ReceptorBoleta,
+    construir_boleta,
+    construir_envio_boleta,
+    firmar_envio_boleta_xml,
+)
+from .rvd import (
+    ResumenConsumo,
+    construir_consumo_folios,
+    construir_rvd_desde_boletas,
+    firmar_consumo_folios_xml,
+    resumir_boletas,
+)
+from .pdf_dte import generar_pdf417_png_bytes, renderizar_boleta_pdf, renderizar_pdf_dte
+from .cliente_boleta import (
+    ClienteBoletaREST,
+    RespuestaEnvioBoleta,
+    construir_request_envio_boleta,
+    parsear_respuesta_envio_boleta,
+)
 from .cliente_sii import (
     ClienteSII,
     ErrorAmbienteSII,
@@ -50,13 +70,20 @@ from .certificacion import (
     parsear_set_pruebas_txt,
     procesar_envio_intercambio_recibido,
 )
+from .certificacion_boleta import (
+    construir_boletas_set_pruebas,
+    construir_envio_set_boleta,
+    empaquetar_certificacion_boleta,
+)
 
 __all__ = [
     "AlmacenCAF",
+    "BoletaElectronica",
     "CAFInfo",
     "CasoSetPruebas",
     "CertFirma",
     "ChoferTransporte",
+    "ClienteBoletaREST",
     "ClienteSII",
     "DatosTransporte",
     "DescuentoRecargoGlobal",
@@ -71,28 +98,44 @@ __all__ = [
     "EstadoEnvioSII",
     "ItemDetalle",
     "RecepcionEnvioDTE",
+    "ResumenConsumo",
+    "ReceptorBoleta",
     "ReceptorDTE",
     "ReciboMercaderiaDTE",
     "ReferenciaDTE",
+    "RespuestaEnvioBoleta",
     "RespuestaUploadSII",
     "ResultadoComercialDTE",
+    "construir_boleta",
+    "construir_boletas_set_pruebas",
+    "construir_consumo_folios",
     "construir_documentos_set_pruebas",
     "construir_dte",
+    "construir_envio_boleta",
     "construir_envio_dte",
+    "construir_envio_set_boleta",
+    "construir_rvd_desde_boletas",
     "construir_envio_recibos",
     "construir_envio_set_pruebas",
     "construir_get_token_firmado",
     "construir_multipart_dte_upload",
+    "construir_request_envio_boleta",
     "construir_respuesta_envio",
     "construir_ted_xml",
+    "empaquetar_certificacion_boleta",
+    "firmar_consumo_folios_xml",
     "firmar_dte_xml",
+    "firmar_envio_boleta_xml",
     "firmar_envio_dte_xml",
     "generar_documentos_simulacion",
     "generar_pdf417_png_bytes",
     "normalizar_rut",
     "parsear_caf_xml",
+    "parsear_respuesta_envio_boleta",
     "parsear_set_pruebas_txt",
     "procesar_envio_intercambio_recibido",
+    "renderizar_boleta_pdf",
+    "resumir_boletas",
     "renderizar_pdf_dte",
     "validar_contra_xsd",
     "validar_rut",

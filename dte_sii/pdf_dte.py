@@ -361,6 +361,148 @@ def renderizar_pdf_dte(
     return pdf_bytes
 
 
+def renderizar_boleta_pdf(
+    boleta,
+    boleta_xml: str,
+    ruta_salida: Optional[str | Path] = None,
+    nro_resol: int = 0,
+    anio_resol: int = 2026,
+    oficina_sii: str = "RANCAGUA",
+    ancho_mm: float = 80.0,
+) -> bytes:
+    """Renderiza una boleta electrónica (39/41) como voucher térmico (ancho fijo ~80 mm) con el TED en PDF417.
+
+    A diferencia de la factura, la boleta no lleva copia CEDIBLE ni cuadro de receptor cuando es a consumidor
+    final. Reutiliza `generar_pdf417_png_bytes` (el TED va dentro del <DTE> de la boleta).
+    """
+    if not _TIENE_REPORTLAB:
+        raise RuntimeError("renderizar_boleta_pdf requiere reportlab")
+    from reportlab.lib.units import mm
+
+    em = boleta.emisor
+    rc = boleta.receptor
+    tot = boleta.calcular_totales()
+    es_exenta = boleta.tipo_dte == 41
+    nombre_tipo = "BOLETA EXENTA ELECTRÓNICA" if es_exenta else "BOLETA ELECTRÓNICA"
+    es_consumidor_final = getattr(rc, "rut", "") in ("66666666-6", "")
+
+    W = ancho_mm * mm
+    mL = 4 * mm                      # margen lateral
+    ancho_util = W - 2 * mL
+    cpl = max(24, int(ancho_util / (1.8 * mm)))  # caracteres por línea aprox. (fuente 8)
+
+    # --- Pre-cálculo de líneas de ítem para dimensionar el alto de la página ---
+    items_wrap: list[tuple[list[str], str, str]] = []
+    for it in boleta.items:
+        desc = it.nombre + (" (EXENTO)" if (it.exento and not es_exenta) else "")
+        lineas = textwrap.wrap(desc, cpl) or [""]
+        sub = ""
+        if it.cantidad and it.precio_unitario:
+            sub = f"{it.cantidad:g} x {_fmt_clp(it.precio_unitario)}"
+        items_wrap.append((lineas, sub, _fmt_clp(it.monto_item or 0)))
+
+    alto_items = sum((len(w) * 3.4 + (3.4 if sub else 0) + 1.6) for w, sub, _ in items_wrap) * mm
+    n_tot = (3 if not es_exenta else 2)
+    alto = (
+        6 * mm                       # margen superior
+        + 16 * mm                    # emisor
+        + 15 * mm                    # recuadro tipo/folio
+        + 5 * mm                     # fecha
+        + (5 * mm if not es_consumidor_final else 0)
+        + 5 * mm                     # cabecera detalle
+        + alto_items
+        + (n_tot * 5 + 3) * mm       # totales
+        + 42 * mm                    # PDF417 + leyenda
+        + 6 * mm                     # margen inferior
+    )
+
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(W, alto))
+    c.setTitle(f"BOLETA_{boleta.tipo_dte}_Folio_{boleta.folio}")
+    cx = W / 2
+    y = alto - 6 * mm
+
+    # Emisor (centrado)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawCentredString(cx, y, em.razon_social[:cpl]); y -= 4.6 * mm
+    c.setFont("Helvetica", 7)
+    c.drawCentredString(cx, y, f"R.U.T.: {_fmt_rut(em.rut)}"); y -= 3.4 * mm
+    c.drawCentredString(cx, y, f"Giro: {em.giro}"[:cpl + 6]); y -= 3.4 * mm
+    c.drawCentredString(cx, y, f"{em.direccion_origen}, {em.comuna_origen}"[:cpl + 6]); y -= 4.6 * mm
+
+    # Recuadro rojo con tipo y folio
+    box_h = 13 * mm
+    c.setStrokeColor(colors.HexColor("#CC0000"))
+    c.setLineWidth(1.2)
+    c.rect(mL, y - box_h, ancho_util, box_h, stroke=1, fill=0)
+    c.setFillColor(colors.HexColor("#CC0000"))
+    c.setFont("Helvetica-Bold", 9)
+    c.drawCentredString(cx, y - 4.5 * mm, nombre_tipo)
+    c.setFont("Helvetica-Bold", 10)
+    c.drawCentredString(cx, y - 9.5 * mm, f"N° {boleta.folio}")
+    c.setFillColor(colors.black)
+    y -= box_h + 4 * mm
+
+    # Fecha y (si aplica) receptor
+    c.setFont("Helvetica", 7.5)
+    c.drawString(mL, y, f"Fecha: {boleta.fecha_emision}")
+    c.drawRightString(W - mL, y, f"S.I.I. {oficina_sii}"[:20]); y -= 4.4 * mm
+    if not es_consumidor_final:
+        c.drawString(mL, y, f"Cliente: {rc.razon_social or rc.rut}"[:cpl + 4]); y -= 4.4 * mm
+
+    # Cabecera detalle
+    c.setLineWidth(0.5)
+    c.setStrokeColor(colors.black)
+    c.line(mL, y, W - mL, y); y -= 3.4 * mm
+    c.setFont("Helvetica-Bold", 7)
+    c.drawString(mL, y, "DETALLE")
+    c.drawRightString(W - mL, y, "VALOR"); y -= 3.8 * mm
+
+    # Ítems
+    c.setFont("Helvetica", 7.5)
+    for lineas, sub, valor in items_wrap:
+        for k, ln in enumerate(lineas):
+            c.drawString(mL, y, ln)
+            if k == 0:
+                c.drawRightString(W - mL, y, valor)
+            y -= 3.4 * mm
+        if sub:
+            c.setFont("Helvetica-Oblique", 6.8)
+            c.drawString(mL + 2 * mm, y, sub); y -= 3.4 * mm
+            c.setFont("Helvetica", 7.5)
+        y -= 1.6 * mm
+
+    # Totales
+    c.setLineWidth(0.5)
+    c.line(mL, y, W - mL, y); y -= 4.4 * mm
+    c.setFont("Helvetica", 8)
+    if not es_exenta:
+        c.drawString(mL, y, "Neto:"); c.drawRightString(W - mL, y, _fmt_clp(tot["MntNeto"])); y -= 4.4 * mm
+        c.drawString(mL, y, f"IVA ({boleta.tasa_iva:g}%):"); c.drawRightString(W - mL, y, _fmt_clp(tot["IVA"])); y -= 4.4 * mm
+    else:
+        c.drawString(mL, y, "Exento:"); c.drawRightString(W - mL, y, _fmt_clp(tot["MntExe"])); y -= 4.4 * mm
+    c.setFont("Helvetica-Bold", 9.5)
+    c.drawString(mL, y, "TOTAL:"); c.drawRightString(W - mL, y, _fmt_clp(tot["MntTotal"])); y -= 6 * mm
+
+    # Timbre PDF417 (centrado) + leyenda
+    img_reader = ImageReader(io.BytesIO(generar_pdf417_png_bytes(boleta_xml)))
+    iw, ih = img_reader.getSize()
+    escala = min(ancho_util / iw, 28 * mm / ih)
+    tw, th = iw * escala, ih * escala
+    y -= th
+    c.drawImage(img_reader, cx - tw / 2, y, width=tw, height=th); y -= 4 * mm
+    c.setFont("Helvetica", 6.8)
+    c.drawCentredString(cx, y, "Timbre Electrónico SII"); y -= 3.2 * mm
+    c.drawCentredString(cx, y, f"Res. {nro_resol} de {anio_resol} - Verifique en www.sii.cl")
+
+    c.showPage()
+    c.save()
+    pdf_bytes = buf.getvalue()
+    if ruta_salida is not None:
+        Path(ruta_salida).write_bytes(pdf_bytes)
+    return pdf_bytes
+
+
 def renderizar_muestra_impresa(
     doc: DocumentoDTE,
     dte_xml: str,
