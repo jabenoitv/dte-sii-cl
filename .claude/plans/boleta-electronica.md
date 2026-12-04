@@ -33,7 +33,7 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
 | F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | 🔨 cliente offline ✅ · envío real supervisado |
 | F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | 🔨 reporte offline ✅ · envío real supervisado |
 | F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | 🔨 scaffolding offline ✅ · subida real supervisada |
-| F6 | PDF de boleta (formato voucher) | No | Opcional |
+| F6 | PDF de boleta (formato voucher) | No | ✅ voucher 80mm offline |
 
 ## Diferencias clave boleta vs factura (a resolver en F1, con XSD + instructivo oficial)
 - Tipos 39 (afecta) y 41 (exenta); sobre `EnvioBOLETA` (no `EnvioDTE`); XSD `EnvioBOLETA_v11.xsd`.
@@ -87,6 +87,11 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
   **NADA se sube: cero red.** OJO: los datos de los casos los entrega el SII por emisor → validar el
   scaffolding contra el set `.txt` y el CAF reales de Javier antes de subir; una NC de boleta (61) en el
   set quedó fuera de este skeleton.
-- **Lo construible offline del loop está COMPLETO (F1→F5 scaffolding).** Pendiente de Javier (tocan SII,
-  supervisados): CAF real de boleta (39/41) de Maullín, set de pruebas de boleta, clave del `.pfx` (nunca
-  en chat), y disparar el envío/subida real a Maullín + pedir la revisión con el Track ID.
+- 2026-12-04: **F6 — voucher PDF de boleta.** `renderizar_boleta_pdf(boleta, boleta_xml)` en `pdf_dte.py`:
+  voucher térmico ~80 mm (emisor, recuadro tipo/folio, detalle bruto, totales, TED en PDF417) reutilizando
+  `generar_pdf417_png_bytes`. Sin cedible ni cuadro de receptor para consumidor final.
+  `tests/test_boleta_pdf_f6.py` 3/3; suite completa **52/52 ✅**.
+- **TODO el loop está completo: F1→F4 ✅, F5 scaffolding ✅, F6 ✅ — todo offline y auto-auditado (52/52).**
+  Pendiente de Javier (tocan SII, supervisados): CAF real de boleta (39/41) de Maullín, set de pruebas de
+  boleta, clave del `.pfx` (nunca en chat), y disparar el envío/subida real a Maullín + pedir la revisión
+  con el Track ID.

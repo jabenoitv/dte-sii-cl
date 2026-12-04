@@ -37,7 +37,7 @@ from .rvd import (
     firmar_consumo_folios_xml,
     resumir_boletas,
 )
-from .pdf_dte import generar_pdf417_png_bytes, renderizar_pdf_dte
+from .pdf_dte import generar_pdf417_png_bytes, renderizar_boleta_pdf, renderizar_pdf_dte
 from .cliente_boleta import (
     ClienteBoletaREST,
     RespuestaEnvioBoleta,
@@ -134,6 +134,7 @@ __all__ = [
     "parsear_respuesta_envio_boleta",
     "parsear_set_pruebas_txt",
     "procesar_envio_intercambio_recibido",
+    "renderizar_boleta_pdf",
     "resumir_boletas",
     "renderizar_pdf_dte",
     "validar_contra_xsd",
