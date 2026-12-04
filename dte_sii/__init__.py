@@ -70,6 +70,11 @@ from .certificacion import (
     parsear_set_pruebas_txt,
     procesar_envio_intercambio_recibido,
 )
+from .certificacion_boleta import (
+    construir_boletas_set_pruebas,
+    construir_envio_set_boleta,
+    empaquetar_certificacion_boleta,
+)
 
 __all__ = [
     "AlmacenCAF",
@@ -102,11 +107,13 @@ __all__ = [
     "RespuestaUploadSII",
     "ResultadoComercialDTE",
     "construir_boleta",
+    "construir_boletas_set_pruebas",
     "construir_consumo_folios",
     "construir_documentos_set_pruebas",
     "construir_dte",
     "construir_envio_boleta",
     "construir_envio_dte",
+    "construir_envio_set_boleta",
     "construir_rvd_desde_boletas",
     "construir_envio_recibos",
     "construir_envio_set_pruebas",
@@ -115,6 +122,7 @@ __all__ = [
     "construir_request_envio_boleta",
     "construir_respuesta_envio",
     "construir_ted_xml",
+    "empaquetar_certificacion_boleta",
     "firmar_consumo_folios_xml",
     "firmar_dte_xml",
     "firmar_envio_boleta_xml",

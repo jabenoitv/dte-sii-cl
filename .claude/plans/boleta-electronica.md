@@ -32,7 +32,7 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
 | F2 | Sobre `EnvioBOLETA` + carátula + validación XSD | No | ✅ hecho |
 | F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | 🔨 cliente offline ✅ · envío real supervisado |
 | F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | 🔨 reporte offline ✅ · envío real supervisado |
-| F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | Pendiente (supervisado) |
+| F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | 🔨 scaffolding offline ✅ · subida real supervisada |
 | F6 | PDF de boleta (formato voucher) | No | Opcional |
 
 ## Diferencias clave boleta vs factura (a resolver en F1, con XSD + instructivo oficial)
@@ -76,5 +76,17 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
   el repo). `resumir_boletas` deriva los resúmenes de las boletas del día. `tests/test_rvd_f4.py` 7/7;
   suite completa **47/47 ✅**. Cero red. Falta el **envío REST del RVD** (análogo a F3, endpoint
   `boleta.electronica.*`) — supervisado, junto con el envío real de boletas.
-- Pendiente de Javier para F3/F4(envío real)–F5 (tocan SII, supervisados): CAF real de boleta (39/41) de
-  Maullín, set de pruebas de boleta, y clave del `.pfx` (nunca en chat).
+- 2026-12-04: **F5 — scaffolding de certificación de boleta construido y auto-auditado OFFLINE.** Nuevo
+  módulo `dte_sii/certificacion_boleta.py` (`construir_boletas_set_pruebas`, `construir_envio_set_boleta`,
+  `empaquetar_certificacion_boleta`). Dado el set `.txt` de boleta (39/41), arma las boletas, el
+  `<EnvioBOLETA>` y el RVD del set y los valida contra `EnvioBOLETA_v11.xsd` + `ConsumoFolio_v10.xsd`,
+  reutilizando el parser genérico de set (se le agregó un `mapa_tipos` opcional, retrocompatible),
+  el módulo de boleta y el RVD. `tests/test_certificacion_boleta_f5.py` 2/2; suite completa **49/49 ✅**.
+  Flujo confirmado (SII): solicitar set → CAF boleta → subir `<EnvioBOLETA>` → subir RVD → pedir revisión
+  con Track ID; un proyecto público certificó en nov-2026 con IndServicio=3 y detalle bruto (como acá).
+  **NADA se sube: cero red.** OJO: los datos de los casos los entrega el SII por emisor → validar el
+  scaffolding contra el set `.txt` y el CAF reales de Javier antes de subir; una NC de boleta (61) en el
+  set quedó fuera de este skeleton.
+- **Lo construible offline del loop está COMPLETO (F1→F5 scaffolding).** Pendiente de Javier (tocan SII,
+  supervisados): CAF real de boleta (39/41) de Maullín, set de pruebas de boleta, clave del `.pfx` (nunca
+  en chat), y disparar el envío/subida real a Maullín + pedir la revisión con el Track ID.
