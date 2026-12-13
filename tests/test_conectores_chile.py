@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from conectores_chile.mercadopublico import ConectorMercadoPublico
-from conectores_chile.sii import ConectorRCV, SesionSII, limpiar_rut
+from conectores_chile.sii import ConectorRCV, ConectorTributarioSII, SesionSII, limpiar_rut
+from dte_sii.cliente_sii import ClienteSII
 
 
 class _FakeCookie:
@@ -37,8 +38,8 @@ def _crear_cliente_sii_falso(cookies: list[_FakeCookie], handler):
         def __init__(self, *args, **kwargs):
             self.cookies = _FakeCookies()
 
-        def post(self, url, data=None, json=None):
-            llamadas.append({"url": url, "data": data, "json": json})
+        def post(self, url, data=None, json=None, headers=None, **kwargs):
+            llamadas.append({"url": url, "data": data, "json": json, "headers": headers})
             return handler(url, data=data, json=json)
 
         def close(self):
@@ -343,6 +344,159 @@ class TestConectoresChile(unittest.TestCase):
             out = mp.buscar_licitaciones_dia(fecha_ddmmyyyy="01122026", termino_filtro="climatización")
         self.assertEqual(out["cantidad_resultado"], 1)
         self.assertEqual(out["licitaciones"][0]["codigo_externo"], "100-1-L126")
+
+    def test_tributario_sin_sandbox_exige_clave_y_sandbox_explicito(self):
+        cli = ConectorTributarioSII(sandbox=False)
+        with self.assertRaises(ValueError):
+            cli.consultar_bhe_recibidas("76.111.111-6", anio=2026, mes=11)
+        with self.assertRaises(ValueError):
+            cli.consultar_estado_f29("76.111.111-6", anio=2026, mes=11)
+        with self.assertRaises(ValueError):
+            cli.consultar_propuesta_f29("76.111.111-6", anio=2026, mes=11)
+
+        sb = ConectorTributarioSII(sandbox=True)
+        bhe = sb.consultar_bhe_recibidas("76.111.111-6", anio=2026, mes=11)
+        self.assertEqual(bhe["origen"], "SANDBOX")
+        self.assertGreater(bhe["total_bruto"], 0)
+        f29 = sb.consultar_estado_f29("76.111.111-6", anio=2026, mes=11)
+        self.assertEqual(f29["origen"], "SANDBOX")
+        self.assertFalse(f29["declarado"])
+        prop = sb.consultar_propuesta_f29("76.111.111-6", anio=2026, mes=11)
+        self.assertFalse(prop["disponible"])
+
+    def test_tributario_bhe_recibidas_parsing_y_error(self):
+        html_bhe = """
+        <table border="1">
+          <tr><td colspan="10">Contribuyente: EMPRESA DEMO SPA</td></tr>
+          <tr><td colspan="4">Boleta</td><td colspan="3">Emisor</td><td colspan="3">Honorarios</td></tr>
+          <tr><td>N°</td><td>Fecha</td><td>Estado</td><td>Fecha Anulación</td><td>Rut</td><td>Nombre</td><td>Soc. Prof.</td><td>Brutos</td><td>Retenido</td><td>Pagado</td></tr>
+          <tr><td>42</td><td>15/11/2026</td><td>VIGENTE</td><td></td><td>11.111.111-1</td><td>ANA PEREZ DEMO</td><td>NO</td><td>100.000</td><td>15.250</td><td>84.750</td></tr>
+          <tr><td>43</td><td>18/11/2026</td><td>ANULADA</td><td>19/11/2026</td><td>22.222.222-2</td><td>LUIS SOTO DEMO</td><td>NO</td><td>50.000</td><td>7.625</td><td>42.375</td></tr>
+          <tr><td colspan="7">Totales* :</td><td>100.000</td><td>15.250</td><td>84.750</td></tr>
+        </table>
+        """
+
+        def handler(url, data=None, json=None):
+            if "CAutInicio" in url:
+                return _FakeResponse(200, text="<html>ok</html>")
+            return _FakeResponse(200, text=html_bhe)
+
+        fake_cls, _ = _crear_cliente_sii_falso(cookies=[_FakeCookie("TOKEN", "tok_bhe_1")], handler=handler)
+        with patch("conectores_chile.sii.rcv.httpx.Client", fake_cls):
+            res = ConectorTributarioSII(sandbox=False).consultar_bhe_recibidas("76.111.111-6", clave="sec", anio=2026, mes=11)
+
+        self.assertEqual(res["origen"], "SII")
+        self.assertEqual(res["total_boletas"], 2)
+        self.assertEqual(res["total_bruto"], 100000)
+        self.assertEqual(res["total_retencion"], 15250)
+        self.assertEqual(res["total_liquido"], 84750)
+        self.assertEqual(res["boletas"][0]["fecha"], "2026-11-15")
+        self.assertEqual(res["boletas"][0]["rut_emisor"], "11111111-1")
+        self.assertEqual(res["boletas"][1]["estado"], "ANULADA")
+
+        fake_err, _ = _crear_cliente_sii_falso(
+            cookies=[_FakeCookie("TOKEN", "tok_bhe_1")],
+            handler=lambda url, **kw: _FakeResponse(200, text="<html>ok</html>") if "CAutInicio" in url else _FakeResponse(500, text="fail"),
+        )
+        with patch("conectores_chile.sii.rcv.httpx.Client", fake_err):
+            with self.assertRaises(RuntimeError):
+                ConectorTributarioSII(sandbox=False).consultar_bhe_recibidas("76.111.111-6", clave="sec", anio=2026, mes=11)
+
+    def test_tributario_estado_f29_y_propuesta(self):
+        def handler_declarado(url, data=None, json=None):
+            if "CAutInicio" in url:
+                return _FakeResponse(200, text="<html>ok</html>")
+            if "getDeclaracionConEstados" in url:
+                return _FakeResponse(
+                    200,
+                    json_data={
+                        "data": [
+                            {
+                                "estadoDeclaracionId": 1,
+                                "enNegocio": True,
+                                "folio": "987654321",
+                                "fechaPresentacion": "2026-12-12",
+                                "montoPagado": 125000,
+                                "estadoDeclaracionDesc": "VIGENTE",
+                            }
+                        ],
+                        "metaData": {"errors": None},
+                    },
+                )
+            return _FakeResponse(
+                200,
+                json_data={
+                    "data": {
+                        "tipopropuesta": 40,
+                        "listCodPropuestos": [{"codigo": "563", "valor": "100000"}, {"codigo": "115", "valor": "1"}],
+                        "listCodAdministrativos": [],
+                    },
+                    "metaData": {"errors": None},
+                },
+            )
+
+        fake_cls, _ = _crear_cliente_sii_falso(cookies=[_FakeCookie("TOKEN", "tok_f29")], handler=handler_declarado)
+        with patch("conectores_chile.sii.rcv.httpx.Client", fake_cls):
+            con = ConectorTributarioSII(sandbox=False)
+            est = con.consultar_estado_f29("76.111.111-6", clave="sec", anio=2026, mes=11)
+            prop = con.consultar_propuesta_f29("76.111.111-6", clave="sec", anio=2026, mes=11)
+
+        self.assertTrue(est["declarado"])
+        self.assertEqual(est["folio"], "987654321")
+        self.assertEqual(est["monto_pagado"], 125000)
+        self.assertEqual(est["estado_sii"], "VIGENTE")
+        self.assertEqual(est["origen"], "SII")
+        self.assertTrue(prop["disponible"])
+        self.assertEqual(prop["codigos"]["563"], 100000)
+
+        def handler_no_decl(url, data=None, json=None):
+            if "CAutInicio" in url:
+                return _FakeResponse(200, text="<html>ok</html>")
+            if "getDeclaracionConEstados" in url:
+                return _FakeResponse(200, json_data={"data": [], "metaData": {"errors": None}})
+            if "getDeclaracionVigente" in url:
+                return _FakeResponse(200, json_data={"data": {"existe": False}, "metaData": {"errors": None}})
+            return _FakeResponse(
+                200,
+                json_data={"data": {"tipopropuesta": 48, "listCodPropuestos": []}, "metaData": {"errors": None}},
+            )
+
+        fake_no, _ = _crear_cliente_sii_falso(cookies=[_FakeCookie("TOKEN", "tok_f29")], handler=handler_no_decl)
+        with patch("conectores_chile.sii.rcv.httpx.Client", fake_no):
+            con2 = ConectorTributarioSII(sandbox=False)
+            est2 = con2.consultar_estado_f29("76.111.111-6", clave="sec", anio=2026, mes=11)
+            prop2 = con2.consultar_propuesta_f29("76.111.111-6", clave="sec", anio=2026, mes=11)
+        self.assertFalse(est2["declarado"])
+        self.assertEqual(est2["estado_sii"], "NO_DECLARADO")
+        self.assertFalse(prop2["disponible"])
+
+    def test_cliente_sii_consultar_estado_dte_glosa_estado_y_err(self):
+        def fake_transport(url, data, headers, timeout):
+            xml_inner = (
+                "<RESPUESTA><RESP_HDR>"
+                "<ESTADO>DNK</ESTADO>"
+                "<GLOSA_ESTADO>DTE No Recibido</GLOSA_ESTADO>"
+                "<GLOSA_ERR>Documento no encontrado</GLOSA_ERR>"
+                "<ERR_CODE>12</ERR_CODE>"
+                "<NUM_ATENCION>777</NUM_ATENCION>"
+                "</RESP_HDR></RESPUESTA>"
+            )
+            import html
+            soap = (
+                '<?xml version="1.0" encoding="UTF-8"?>'
+                '<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://schemas.xmlsoap.org/soap/envelope/">'
+                '<SOAP-ENV:Body><m:getEstDteResponse xmlns:m="https://maullin.sii.cl/DTEWS/QueryEstDte.jws">'
+                f"<getEstDteReturn>{html.escape(xml_inner)}</getEstDteReturn>"
+                "</m:getEstDteResponse></SOAP-ENV:Body></SOAP-ENV:Envelope>"
+            )
+            return soap.encode("utf-8")
+
+        cli = ClienteSII(ambiente="certificacion", min_intervalo_seg=0, transporte_http=fake_transport)
+        st = cli.consultar_estado_dte("11.111.111-1", "76.111.111-6", "76.222.222-1", 33, 1, "2026-12-12", 11900, token="TK1")
+        self.assertEqual(st.estado, "DNK")
+        self.assertEqual(st.glosa, "DTE No Recibido (Documento no encontrado)")
+        self.assertEqual(st.err_code, "12")
+        self.assertEqual(st.num_atencion, "777")
 
 
 if __name__ == "__main__":

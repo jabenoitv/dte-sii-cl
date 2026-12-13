@@ -479,11 +479,24 @@ class ClienteSII:
         )
         xml_interno = self._invocar_soap_rpc("QueryEstDte", "getEstDte", params)
         raiz = etree.fromstring(xml_interno.encode("utf-8"))
+
+        def _tag(nombre: str) -> str:
+            return (raiz.findtext(f".//{{*}}{nombre}") or raiz.findtext(f".//{nombre}") or "").strip()
+
+        glosa = _tag("GLOSA")
+        if not glosa:
+            g_est = _tag("GLOSA_ESTADO")
+            g_err = _tag("GLOSA_ERR")
+            if g_est and g_err and g_err != g_est:
+                glosa = f"{g_est} ({g_err})"
+            else:
+                glosa = g_est or g_err
+
         return EstadoDTESII(
-            estado=(raiz.findtext(".//{*}ESTADO") or raiz.findtext(".//ESTADO") or "").strip(),
-            glosa=(raiz.findtext(".//{*}GLOSA") or raiz.findtext(".//GLOSA") or "").strip(),
-            err_code=(raiz.findtext(".//{*}ERR_CODE") or raiz.findtext(".//ERR_CODE") or "").strip(),
-            num_atencion=(raiz.findtext(".//{*}NUM_ATENCION") or raiz.findtext(".//NUM_ATENCION") or "").strip(),
+            estado=_tag("ESTADO"),
+            glosa=glosa,
+            err_code=_tag("ERR_CODE"),
+            num_atencion=_tag("NUM_ATENCION"),
             xml_bruto=xml_interno,
         )
 
