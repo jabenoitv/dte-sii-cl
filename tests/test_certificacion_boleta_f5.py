@@ -84,6 +84,82 @@ class TestCertificacionBoleta(unittest.TestCase):
         self.assertEqual(paquete["envio_boleta_xml"].count("<Documento "), 3)
         self.assertEqual(paquete["rvd_xml"].count("<Resumen>"), 2)
 
+    def test_set_boleta_real_sii_casos_1_a_5_valida_xsd(self):
+        set_real = """\
+SII SET DE PRUEBA DE BOLETA ELECTRONICA DE VENTAS Y SERVICIOS
+
+CASO-1
+==========
+
+Item\t\t\t\t\tCantidad\tPrecio Unitario con IVA
+Cambio de aceite\t\t\t1\t\t\t19900
+Alineacion y balanceo \t\t\t1\t\t\t9900
+
+CASO-2
+=========
+
+Item\t\t\t\t\tCantidad\tPrecio Unitario con IVA
+Papel de regalo\t\t\t\t17\t\t\t120
+
+CASO-3
+=========
+
+Item\t\t\t\t\tCantidad\tPrecio Unitario con IVA
+Sandwic\t\t\t\t\t2\t\t\t1500
+Bebida\t\t\t\t\t2\t\t\t550
+
+CASO-4
+=========
+
+Item\t\t\t\t\tCantidad\tPrecio Unitario con IVA
+item afecto 1\t\t\t\t8\t\t\t1590
+item exento 2\t\t\t\t2\t\t\t1000
+
+OBSERVACION: "El item 1 es un servicio afecto. El item 2 es un servicio exento."
+
+CASO-5
+=========
+
+Item\t\t\t\t\tCantidad\tPrecio Unitario con IVA
+Arroz\t\t\t\t\t5\t\t\t700
+
+OBSERVACION: "Se debe informar en el XML Unidad de medida en Kg."
+
+==========================================================================
+OBSERVACIONES GENERALES
+-----------------------
+Debe referenciar el caso correspondiente a cada boleta en el XML. Ejemplo:
+<CodRef> SET
+<RazonRef> CASO-1
+"""
+        paquete = empaquetar_certificacion_boleta(
+            set_real,
+            emisor=self.emisor,
+            cafs_por_tipo={39: self.caf39},
+            cert=self.cert,
+            rut_envia="11111111-1",
+            fecha_emision="2026-12-16",
+        )
+        boletas = paquete["boletas"]
+        envio_xml = paquete["envio_boleta_xml"]
+        self.assertEqual(len(boletas), 5)
+        self.assertEqual([b.folio for b in boletas], [1, 2, 3, 4, 5])
+        self.assertEqual(boletas[2].items[0].nombre, "Sandwic")
+        # CASO-4: afecto 12720 (Neto 10689 + IVA 2031) + exento 2000 = 14720
+        tot4 = boletas[3].calcular_totales()
+        self.assertEqual(tot4, {"MntNeto": 10689, "MntExe": 2000, "IVA": 2031, "MntTotal": 14720})
+        self.assertIn("<IndExe>1</IndExe>", envio_xml)
+        # CASO-5: Unidad de medida Kg
+        self.assertEqual(boletas[4].items[0].unidad, "Kg")
+        self.assertIn("<UnmdItem>Kg</UnmdItem>", envio_xml)
+        # Referencias SET obligatorias en los 5 casos
+        for n in range(1, 6):
+            self.assertIn(f"<CodRef>SET</CodRef>\n<RazonRef>CASO-{n}</RazonRef>", envio_xml)
+        ok_env, err_env = validar_contra_xsd(envio_xml, "EnvioBOLETA_v11.xsd")
+        self.assertTrue(ok_env, f"EnvioBOLETA real inválido: {err_env}")
+        ok_rvd, err_rvd = validar_contra_xsd(paquete["rvd_xml"], "ConsumoFolio_v10.xsd")
+        self.assertTrue(ok_rvd, f"RVD real inválido: {err_rvd}")
+
 
 if __name__ == "__main__":
     unittest.main()

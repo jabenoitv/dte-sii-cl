@@ -26,6 +26,7 @@ from .xml_dte import ErrorDTE, construir_dte, construir_envio_dte, validar_contr
 from .boleta import (
     BoletaElectronica,
     ReceptorBoleta,
+    ReferenciaBoleta,
     construir_boleta,
     construir_envio_boleta,
     firmar_envio_boleta_xml,
@@ -102,6 +103,7 @@ __all__ = [
     "ReceptorBoleta",
     "ReceptorDTE",
     "ReciboMercaderiaDTE",
+    "ReferenciaBoleta",
     "ReferenciaDTE",
     "RespuestaEnvioBoleta",
     "RespuestaUploadSII",

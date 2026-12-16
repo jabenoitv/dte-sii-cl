@@ -133,6 +133,43 @@ class TestClienteBoletaREST(unittest.TestCase):
         finally:
             os.environ.pop("SII_HABILITAR_PRODUCCION", None)
 
+    def test_flujo_auth_rest_apicert_semilla_token_y_envio(self):
+        llamadas_get: list[str] = []
+        llamadas_post: list[tuple[str, dict[str, str], bytes]] = []
+
+        def fake_get(url: str, headers: dict[str, str], timeout: int = 30) -> bytes:
+            llamadas_get.append(url)
+            if url.endswith("/boleta.electronica.semilla"):
+                return b'<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_BODY><SEMILLA>123456789012</SEMILLA></SII:RESP_BODY><SII:RESP_HDR><ESTADO>00</ESTADO></SII:RESP_HDR></SII:RESPUESTA>'
+            return b'{"estado": "EPR", "estadistica": [{"tipo": 39, "aceptados": 1}]}'
+
+        def fake_post(url: str, data: bytes, headers: dict[str, str], timeout: int = 30) -> bytes:
+            llamadas_post.append((url, dict(headers), data))
+            if url.endswith("/boleta.electronica.token"):
+                return b'<SII:RESPUESTA xmlns:SII="http://www.sii.cl/XMLSchema"><SII:RESP_BODY><TOKEN>TK-REST-BOLETA</TOKEN></SII:RESP_BODY><SII:RESP_HDR><ESTADO>00</ESTADO></SII:RESP_HDR></SII:RESPUESTA>'
+            return b'{"trackid": "999888", "estado": "REC"}'
+
+        cli = ClienteBoletaREST(
+            ambiente="certificacion",
+            cert=self.cert,
+            transporte_http=fake_post,
+            transporte_get=fake_get,
+        )
+        resp = cli.enviar_envio_boleta(
+            rut_sender="11.111.111-1", rut_company="76.111.111-6", envio_xml=self.envio
+        )
+        est = cli.consultar_estado_envio("76.111.111-6", resp.track_id)
+
+        self.assertTrue(resp.ok)
+        self.assertEqual(resp.track_id, "999888")
+        self.assertEqual(llamadas_get[0], "https://apicert.sii.cl/recursos/v1/boleta.electronica.semilla")
+        self.assertEqual(llamadas_post[0][0], "https://apicert.sii.cl/recursos/v1/boleta.electronica.token")
+        self.assertIn(b"<getToken>", llamadas_post[0][2])
+        self.assertEqual(llamadas_post[1][0], "https://pangal.sii.cl/recursos/v1/boleta.electronica.envio")
+        self.assertEqual(llamadas_post[1][1]["Cookie"], "TOKEN=TK-REST-BOLETA")
+        self.assertEqual(llamadas_get[1], "https://apicert.sii.cl/recursos/v1/boleta.electronica.envio/76111111-6-999888")
+        self.assertEqual(est["estado"], "EPR")
+
 
 if __name__ == "__main__":
     unittest.main()

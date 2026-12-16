@@ -30,9 +30,9 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
 |------|-----|----------|--------|
 | F1 | Modelos 39/41 + construcción XML boleta + XSD oficiales + tests offline | No | ✅ hecho |
 | F2 | Sobre `EnvioBOLETA` + carátula + validación XSD | No | ✅ hecho |
-| F3 | Envío al API REST de boleta del SII (Maullín) | **Sí** | 🔨 cliente offline ✅ · envío real supervisado |
-| F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | 🔨 reporte offline ✅ · envío real supervisado |
-| F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | 🔨 scaffolding offline ✅ · subida real supervisada |
+| F3 | Envío al API REST de boleta del SII (Maullín/Pangal) | **Sí** | ✅ certificada en SII (16-12-2026) |
+| F4 | RVD / Reporte de Ventas Diarias (ex-RCOF) + envío | **Sí** | ✅ certificada en SII (16-12-2026) |
+| F5 | Certificación de boleta en Maullín (set real + CAF de boleta) | **Sí** | ✅ certificada en SII (16-12-2026) |
 | F6 | PDF de boleta (formato voucher) | No | ✅ voucher 80mm offline |
 
 ## Diferencias clave boleta vs factura (a resolver en F1, con XSD + instructivo oficial)
@@ -92,6 +92,9 @@ con tests golden verdes. Ahí para el loop y se pasa a revisión humana para F3+
   `generar_pdf417_png_bytes`. Sin cedible ni cuadro de receptor para consumidor final.
   `tests/test_boleta_pdf_f6.py` 3/3; suite completa **52/52 ✅**.
 - **TODO el loop está completo: F1→F4 ✅, F5 scaffolding ✅, F6 ✅ — todo offline y auto-auditado (52/52).**
-  Pendiente de Javier (tocan SII, supervisados): CAF real de boleta (39/41) de Maullín, set de pruebas de
-  boleta, clave del `.pfx` (nunca en chat), y disparar el envío/subida real a Maullín + pedir la revisión
-  con el Track ID.
+- **2026-12-16 — F3, F4 y F5 CERTIFICADAS EN VIVO ANTE EL SII PARA JBV SpA (`78.533.662-3`):**
+  - Ajustado `boleta.py` (`ReferenciaBoleta` para `<CodRef>SET</CodRef><RazonRef>CASO-N</RazonRef>`) y `certificacion_boleta.py` para el formato real `Set Prueba BE.txt` (`CASO-1`..`CASO-5`, `Precio Unitario con IVA`, `IndExe=1` y `UnmdItem=Kg`).
+  - Ajustado `cliente_boleta.py` para autenticar por los endpoints REST reales del SII (`apicert.sii.cl` / `api.sii.cl`: `/recursos/v1/boleta.electronica.semilla` y `/boleta.electronica.token`) + `consultar_estado_envio`. Suite `pytest`: **63/63 ✅**.
+  - **F3 REST en vivo (`pangal.sii.cl`):** `TrackID 34566460` → `ESTADO: EPR`, `5/5 aceptados, 0 rechazados, 0 reparos`.
+  - **F4 RVD en vivo (`maullin.sii.cl`):** `TrackID 0266256728` → `0 errores` (único aviso informativo `250`: RVD no obligatorio desde agosto 2022).
+  - **F5 Certificación Set `5240611` (`maullin.sii.cl/cgi_dte/UPL/DTEUpload`):** `TrackID 0266257058` → `ESTADO: EPR` (`5/5 aceptados`) → `SETMAIL0005240611`: **`SOK - SET DE PRUEBA CORRECTO`** → Declaración de Cumplimiento aprobada → correo oficial SII (`1a2807d90c254468`, 17:13): **habilitada Boleta Electrónica (`39` y `41`) en producción a contar del `01-12-2026` bajo Res. Ex. SII N° 80 de 2014.**

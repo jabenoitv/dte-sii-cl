@@ -17,6 +17,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import ssl
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
@@ -25,6 +29,7 @@ from .cliente_sii import (
     ClienteSII,
     ErrorAmbienteSII,
     ErrorClienteSII,
+    construir_get_token_firmado,
     construir_multipart_dte_upload,
     separar_rut,
 )
@@ -36,9 +41,17 @@ SERVIDORES_BOLETA = {
     "produccion": "rahue.sii.cl",
 }
 
+SERVIDORES_AUTH_BOLETA = {
+    "certificacion": "apicert.sii.cl",
+    "produccion": "api.sii.cl",
+}
+
 RUTA_ENVIO_BOLETA = "/recursos/v1/boleta.electronica.envio"
+RUTA_SEMILLA_BOLETA = "/recursos/v1/boleta.electronica.semilla"
+RUTA_TOKEN_BOLETA = "/recursos/v1/boleta.electronica.token"
 
 TransporteHTTP = Callable[[str, bytes, dict[str, str], int], bytes]
+TransporteGET = Callable[[str, dict[str, str], int], bytes]
 
 
 @dataclass
@@ -124,7 +137,7 @@ def construir_request_envio_boleta(
 
 
 class ClienteBoletaREST:
-    """Cliente del API REST de Boleta Electrónica del SII (pangal certificación / rahue producción)."""
+    """Cliente del API REST de Boleta Electrónica del SII (pangal/apicert certificación; rahue/api producción)."""
 
     def __init__(
         self,
@@ -132,6 +145,7 @@ class ClienteBoletaREST:
         cert: Optional[CertFirma] = None,
         cliente_auth: Optional[ClienteSII] = None,
         transporte_http: Optional[TransporteHTTP] = None,
+        transporte_get: Optional[TransporteGET] = None,
         min_intervalo_seg: float = 1.0,
     ):
         amb = (ambiente or os.environ.get("SII_AMBIENTE") or "certificacion").strip().lower()
@@ -144,16 +158,88 @@ class ClienteBoletaREST:
             )
         self.ambiente = amb
         self.servidor_envio = SERVIDORES_BOLETA[amb]
+        self.servidor_auth = SERVIDORES_AUTH_BOLETA[amb]
         self.cert = cert
         self._transporte = transporte_http or ClienteSII._http_post_defecto
-        # El token se obtiene con el flujo Semilla/Token SOAP ya certificado (maullin/palena).
-        self._auth = cliente_auth or ClienteSII(
-            ambiente=amb, cert=cert, transporte_http=transporte_http, min_intervalo_seg=min_intervalo_seg
-        )
+        self._transporte_get = transporte_get or self._http_get_defecto
+        self._auth = cliente_auth
+        self._token_cache: str = ""
+
+    @staticmethod
+    def _http_get_defecto(url: str, headers: dict[str, str], timeout: int = 30) -> bytes:
+        req = urllib.request.Request(url, headers=headers, method="GET")
+        ctx = ssl.create_default_context()
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+                return resp.read()
+        except urllib.error.HTTPError as e:
+            cuerpo = e.read().decode("utf-8", "replace")
+            raise ErrorClienteSII(f"HTTP {e.code} desde {url}: {cuerpo}") from e
+
+    @staticmethod
+    def _extraer_tag_xml(xml_texto: str, tag: str) -> str:
+        m = re.search(rf"<(?:[\w-]+:)?{tag}\b[^>]*>\s*([^<]+?)\s*</(?:[\w-]+:)?{tag}>", xml_texto, flags=re.I)
+        return m.group(1).strip() if m else ""
+
+    def solicitar_semilla(self) -> str:
+        """Solicita semilla REST en `apicert.sii.cl` / `api.sii.cl` (`/recursos/v1/boleta.electronica.semilla`)."""
+        url = f"https://{self.servidor_auth}{RUTA_SEMILLA_BOLETA}"
+        headers = {"User-Agent": UA_SII, "Accept": "application/xml"}
+        bruto = self._transporte_get(url, headers, 30)
+        texto = bruto.decode("utf-8", "replace")
+        estado = self._extraer_tag_xml(texto, "ESTADO")
+        semilla = self._extraer_tag_xml(texto, "SEMILLA")
+        if estado not in ("00", "0") or not semilla:
+            raise ErrorClienteSII(f"Error al solicitar semilla REST de boleta (estado={estado!r}): {texto[:300]}")
+        return semilla
 
     def obtener_token(self, forzar_nuevo: bool = False) -> str:
-        """Delegado al flujo de autenticación SOAP ya certificado (token válido para el endpoint REST de boleta)."""
-        return self._auth.obtener_token(forzar_nuevo=forzar_nuevo)
+        """Obtiene token REST de Boleta Electrónica vía `apicert.sii.cl` / `api.sii.cl` (o delega a `cliente_auth`)."""
+        if self._auth is not None:
+            return self._auth.obtener_token(forzar_nuevo=forzar_nuevo)
+        if self._token_cache and not forzar_nuevo:
+            return self._token_cache
+        if self.cert is None:
+            raise ErrorClienteSII("Se requiere `cert` (CertFirma) para obtener token REST de Boleta Electrónica.")
+        semilla = self.solicitar_semilla()
+        xml_get_token = construir_get_token_firmado(semilla, self.cert)
+        url = f"https://{self.servidor_auth}{RUTA_TOKEN_BOLETA}"
+        headers = {
+            "User-Agent": UA_SII,
+            "Accept": "application/xml",
+            "Content-Type": "application/xml",
+        }
+        bruto = self._transporte(url, xml_get_token.encode("utf-8"), headers, 30)
+        texto = bruto.decode("utf-8", "replace")
+        estado = self._extraer_tag_xml(texto, "ESTADO")
+        token = self._extraer_tag_xml(texto, "TOKEN")
+        if estado not in ("00", "0") or not token:
+            raise ErrorClienteSII(f"Error al obtener token REST de boleta (estado={estado!r}): {texto[:300]}")
+        self._token_cache = token
+        return token
+
+    def consultar_estado_envio(
+        self,
+        rut_company: str,
+        track_id: str,
+        token: Optional[str] = None,
+    ) -> dict[str, Any]:
+        """Consulta el estado de un envío de boletas en `apicert.sii.cl` / `api.sii.cl`."""
+        tk = token or self.obtener_token()
+        rut_norm = normalizar_rut(rut_company)
+        url = f"https://{self.servidor_auth}{RUTA_ENVIO_BOLETA}/{rut_norm}-{track_id}"
+        headers = {
+            "User-Agent": UA_SII,
+            "Accept": "application/json",
+            "Cookie": f"TOKEN={tk}",
+        }
+        bruto = self._transporte_get(url, headers, 30)
+        texto = bruto.decode("utf-8", "replace")
+        try:
+            datos = json.loads(texto) if texto.strip() else {}
+        except json.JSONDecodeError:
+            datos = {"raw": texto}
+        return datos if isinstance(datos, dict) else {"raw": datos}
 
     def enviar_envio_boleta(
         self,

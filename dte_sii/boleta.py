@@ -61,6 +61,25 @@ class ReceptorBoleta:
 
 
 @dataclass
+class ReferenciaBoleta:
+    """Referencia de boleta (<Referencia> en EnvioBOLETA_v11.xsd, p.ej. SET / CASO-1 en certificación SII)."""
+    cod_ref: str = ""       # max 18 (p.ej. 'SET')
+    razon_ref: str = ""     # max 90 (p.ej. 'CASO-1')
+    tpo_doc_ref: str = ""   # max 3
+    folio_ref: str = ""     # max 18
+    cod_vndor: str = ""     # max 8
+    cod_caja: str = ""      # max 8
+
+    def __post_init__(self):
+        self.cod_ref = limpiar_iso8859_1(self.cod_ref, 18)
+        self.razon_ref = limpiar_iso8859_1(self.razon_ref, 90)
+        self.tpo_doc_ref = limpiar_iso8859_1(self.tpo_doc_ref, 3)
+        self.folio_ref = limpiar_iso8859_1(self.folio_ref, 18)
+        self.cod_vndor = limpiar_iso8859_1(self.cod_vndor, 8)
+        self.cod_caja = limpiar_iso8859_1(self.cod_caja, 8)
+
+
+@dataclass
 class BoletaElectronica:
     """Boleta Electrónica (39) o Boleta Exenta Electrónica (41) con montos de línea BRUTOS (IVA incluido)."""
     tipo_dte: int
@@ -74,6 +93,7 @@ class BoletaElectronica:
     periodo_hasta: str = ""   # YYYY-MM-DD
     medio_pago: Optional[int] = None  # 1..5
     tasa_iva: float = TASA_IVA_POR_DEFECTO
+    referencias: list[ReferenciaBoleta] = field(default_factory=list)
 
     def __post_init__(self):
         self.tipo_dte = int(self.tipo_dte)
@@ -226,6 +246,24 @@ def construir_boleta(
             lineas.append(f"<DescuentoMonto>{int(it.descuento_monto)}</DescuentoMonto>")
         lineas.append(f"<MontoItem>{int(it.monto_item or 0)}</MontoItem>")
         lineas.append("</Detalle>")
+
+    # 5b. Referencia (0..40) — obligatorio en certificación SII (<CodRef>SET</CodRef>, <RazonRef>CASO-1</RazonRef>)
+    for idx_ref, ref in enumerate(boleta.referencias, 1):
+        lineas.append("<Referencia>")
+        lineas.append(f"<NroLinRef>{idx_ref}</NroLinRef>")
+        if ref.tpo_doc_ref:
+            lineas.append(f"<TpoDocRef>{escapar_xml_sii(ref.tpo_doc_ref, 3)}</TpoDocRef>")
+        if ref.folio_ref:
+            lineas.append(f"<FolioRef>{escapar_xml_sii(ref.folio_ref, 18)}</FolioRef>")
+        if ref.cod_ref:
+            lineas.append(f"<CodRef>{escapar_xml_sii(ref.cod_ref, 18)}</CodRef>")
+        if ref.razon_ref:
+            lineas.append(f"<RazonRef>{escapar_xml_sii(ref.razon_ref, 90)}</RazonRef>")
+        if ref.cod_vndor:
+            lineas.append(f"<CodVndor>{escapar_xml_sii(ref.cod_vndor, 8)}</CodVndor>")
+        if ref.cod_caja:
+            lineas.append(f"<CodCaja>{escapar_xml_sii(ref.cod_caja, 8)}</CodCaja>")
+        lineas.append("</Referencia>")
 
     # 6. TED y TmstFirma (el TED reutiliza el motor de factura: DD/RE/TD/F/FE/RR/RSR/MNT/IT1/CAF/TSTED)
     ted_xml = construir_ted_xml(boleta, caf, timestamp_ted=tms, permitir_caf_vencido=permitir_caf_vencido)
