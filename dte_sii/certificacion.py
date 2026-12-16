@@ -410,7 +410,7 @@ def procesar_envio_intercambio_recibido(
     nombre_archivo: str = "ENVIO_DTE_SII.xml",
     recinto_recepcion: str = "Casa Matriz",
     nombre_contacto: str = "Usuario Demo",
-    mail_contacto: str = "contacto@jbvmontajes.cl",
+    mail_contacto: str = "contacto@empresademo.cl",
 ) -> dict[str, str]:
     """Lee el `<EnvioDTE>` de prueba entregado por el SII en Etapa 3 (Intercambio) y genera los 3 XML firmados:
     - `RecepcionDTE`: `<RespuestaDTE>` con `<RecepcionEnvio>`
