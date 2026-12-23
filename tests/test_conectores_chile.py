@@ -498,6 +498,111 @@ class TestConectoresChile(unittest.TestCase):
         self.assertEqual(st.err_code, "12")
         self.assertEqual(st.num_atencion, "777")
 
+    def test_f29_campos_reales_sii_validacion_pdf_y_descarga_http(self):
+        import io
+        import tempfile
+        from pathlib import Path
+        from reportlab.pdfgen import canvas
+        from conectores_chile.sii import validar_pdf_f29_bytes
+
+        # 1. Validación estricta de bytes PDF (rechaza 0 bytes, HTML y stream truncado sin %%EOF)
+        with self.assertRaises(ValueError) as ctx0:
+            validar_pdf_f29_bytes(b"")
+        self.assertIn("vacío", str(ctx0.exception))
+
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pageCompression=0)
+        c.drawString(72, 780, "SERVICIO DE IMPUESTOS INTERNOS - FORMULARIO 29")
+        c.drawString(72, 760, "FOLIO 9509389346 - RUT 78.533.662-3 - PERIODO 202611")
+        for idx in range(45):
+            c.drawString(72, 740 - idx * 14, f"CODIGO {500 + idx}: DETALLE DECLARACION MENSUAL F29 MONTO DETERMINADO $1.679")
+        c.showPage()
+        c.save()
+        pdf_integro = buf.getvalue()
+        self.assertGreaterEqual(len(pdf_integro), 4096)
+
+        meta_ok = validar_pdf_f29_bytes(pdf_integro, folio="9509389346")
+        self.assertTrue(meta_ok["valido"])
+        self.assertTrue(meta_ok["tiene_eof"])
+
+        truncado = pdf_integro[:-250]  # simula el corte de popup Apache FOP sin %%EOF (5.988 bytes del 19-12)
+        with self.assertRaises(ValueError) as ctx_tr:
+            validar_pdf_f29_bytes(truncado, folio="9509389346")
+        self.assertIn("%%EOF", str(ctx_tr.exception))
+
+        with self.assertRaises(ValueError) as ctx_fol:
+            validar_pdf_f29_bytes(pdf_integro, folio="1111111111")
+        self.assertIn("folio", str(ctx_fol.exception))
+
+        # 2. consultar_estado_f29 con claves reales SII (declFechaCreacion, monto float, estado, codigo) + descargar_pdf_f29
+        class _FakeBinResponse(_FakeResponse):
+            def __init__(self, status_code=200, content=b"", json_data=None, text=""):
+                super().__init__(status_code=status_code, json_data=json_data, text=text)
+                self.content = content
+
+        urls_get: list[str] = []
+
+        class _FakeClientConGet:
+            def __init__(self, *args, **kwargs):
+                self.cookies = type("C", (), {"jar": [_FakeCookie("TOKEN", "tok_f29_pdf")]})()
+
+            def post(self, url, data=None, json=None, headers=None, **kwargs):
+                if "CAutInicio" in url:
+                    return _FakeBinResponse(200, text="<html>ok</html>")
+                return _FakeBinResponse(
+                    200,
+                    json_data={
+                        "data": [
+                            {
+                                "estadoDeclaracionId": 1,
+                                "enNegocio": True,
+                                "codigo": 894671688,
+                                "folio": 9509389346,
+                                "declFechaCreacion": "14/12/2026",
+                                "monto": 1679.0,
+                                "estado": "Vigente",
+                            }
+                        ],
+                        "metaData": {"errors": None},
+                    },
+                )
+
+            def get(self, url, params=None, headers=None, **kwargs):
+                urls_get.append(url)
+                if url.endswith("rfiConsultarFormulario.html"):
+                    return _FakeBinResponse(200, text="<html>rfi</html>")
+                return _FakeBinResponse(200, content=pdf_integro)
+
+            def close(self):
+                pass
+
+        with patch("conectores_chile.sii.rcv.httpx.Client", _FakeClientConGet):
+            con = ConectorTributarioSII(sandbox=False)
+            est = con.consultar_estado_f29("78.533.662-3", clave="sec", anio=2026, mes=11)
+            self.assertTrue(est["declarado"])
+            self.assertEqual(est["folio"], "9509389346")
+            self.assertEqual(est["fecha_presentacion"], "14/12/2026")
+            self.assertEqual(est["monto_pagado"], 1679)
+            self.assertEqual(est["codigo_interno"], "894671688")
+
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp) / "F29_202611_folio_9509389346.pdf"
+                res_dl = con.descargar_pdf_f29(
+                    "78.533.662-3",
+                    clave="sec",
+                    anio=2026,
+                    mes=11,
+                    tipo="compacto",
+                    ruta_destino=dest,
+                )
+                self.assertTrue(res_dl["descargado"])
+                self.assertTrue(dest.is_file())
+                self.assertEqual(dest.stat().st_size, len(pdf_integro))
+                form_urls = [u for u in urls_get if "formCompacto" in u]
+                self.assertEqual(len(form_urls), 1)
+                self.assertIn("codInt=894671688", form_urls[0])
+                self.assertIn("folio=9509389346", form_urls[0])
+
 
 if __name__ == "__main__":
     unittest.main()

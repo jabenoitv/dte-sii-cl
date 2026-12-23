@@ -33,6 +33,30 @@ class CAFInfo:
     caf_xml_original: str    # El bloque <CAF version="1.0">...</CAF> exacto entregado por el SII
     rsask_pem: str           # Llave privada PEM (<RSASK>) para timbrar <TED>
     rsapubk_pem: str = ""
+    idk: int = 100           # <DA><IDK>: 100 = certificación (Maullín), 300 (o !=100) = producción (Palena)
+
+    @property
+    def es_produccion(self) -> bool:
+        return int(self.idk) != 100
+
+    @property
+    def ambiente(self) -> str:
+        return "produccion" if self.es_produccion else "certificacion"
+
+    def validar_ambiente(self, ambiente_esperado: str) -> None:
+        amb = (ambiente_esperado or "").strip().lower()
+        if amb not in ("certificacion", "produccion"):
+            raise ErrorCAF(f"Ambiente esperado inválido '{ambiente_esperado}' (use 'certificacion' o 'produccion')")
+        if amb == "produccion" and not self.es_produccion:
+            raise ErrorCAF(
+                f"Bloqueo CAF vs Ambiente: el CAF TipoDTE {self.tipo_dte} [{self.folio_desde}..{self.folio_hasta}] "
+                f"tiene <IDK>{self.idk}</IDK> (certificación Maullín) y NO puede usarse en producción (Palena/Rahue)."
+            )
+        if amb == "certificacion" and self.es_produccion:
+            raise ErrorCAF(
+                f"Bloqueo CAF vs Ambiente: el CAF TipoDTE {self.tipo_dte} [{self.folio_desde}..{self.folio_hasta}] "
+                f"tiene <IDK>{self.idk}</IDK> (PRODUCCIÓN Palena) y NO debe gastarse en certificación (Maullín)."
+            )
 
     @property
     def fecha_vencimiento(self) -> date:
@@ -76,6 +100,7 @@ def parsear_caf_xml(xml_bytes_o_str: bytes | str) -> CAFInfo:
     d_txt = (raiz.findtext(".//DA/RNG/D") or "").strip()
     h_txt = (raiz.findtext(".//DA/RNG/H") or "").strip()
     fa_txt = (raiz.findtext(".//DA/FA") or "").strip()
+    idk_txt = (raiz.findtext(".//DA/IDK") or "100").strip()
     rsask = (raiz.findtext(".//RSASK") or "").strip()
     rsapubk = (raiz.findtext(".//RSAPUBK") or "").strip()
 
@@ -98,6 +123,7 @@ def parsear_caf_xml(xml_bytes_o_str: bytes | str) -> CAFInfo:
         caf_xml_original=caf_original,
         rsask_pem=rsask,
         rsapubk_pem=rsapubk,
+        idk=int(idk_txt) if idk_txt.isdigit() else 100,
     )
 
 
@@ -223,8 +249,10 @@ class AlmacenCAF:
         finally:
             con.close()
 
-    def cargar_caf(self, xml_bytes_o_str: bytes | str) -> int:
+    def cargar_caf(self, xml_bytes_o_str: bytes | str, *, ambiente_esperado: Optional[str] = None) -> int:
         info = parsear_caf_xml(xml_bytes_o_str)
+        if ambiente_esperado is not None:
+            info.validar_ambiente(ambiente_esperado)
         con = self._conectar()
         try:
             con.execute("BEGIN IMMEDIATE")
@@ -276,6 +304,8 @@ class AlmacenCAF:
         rut_receptor: str,
         monto_total: int,
         fecha_ref: Optional[date] = None,
+        *,
+        ambiente_esperado: Optional[str] = None,
     ) -> tuple[int, CAFInfo]:
         """Reserva atómicamente el próximo folio libre con BEGIN IMMEDIATE; falla si no hay stock o el CAF venció."""
         rut_norm = normalizar_rut(rut_emisor)
@@ -299,6 +329,8 @@ class AlmacenCAF:
             elegido = None
             info_elegida = None
             for f in filas:
+                m_idk = re.search(r"<IDK>\s*(\d+)\s*</IDK>", str(f["caf_xml"] or ""))
+                idk_val = int(m_idk.group(1)) if m_idk else 100
                 info = CAFInfo(
                     rut_emisor=f["rut_emisor"],
                     razon_social=f["razon_social"],
@@ -308,7 +340,10 @@ class AlmacenCAF:
                     fecha_autorizacion=f["fecha_autorizacion"],
                     caf_xml_original=f["caf_xml"],
                     rsask_pem=f["rsask_pem"],
+                    idk=idk_val,
                 )
+                if ambiente_esperado is not None:
+                    info.validar_ambiente(ambiente_esperado)
                 if not info.esta_vencido(hoy):
                     elegido = f
                     info_elegida = info

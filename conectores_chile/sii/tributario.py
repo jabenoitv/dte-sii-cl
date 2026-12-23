@@ -8,6 +8,8 @@ Reutiliza `SesionSII` (cookie `TOKEN` de `zeusr.sii.cl`) para consultar en modo 
 from __future__ import annotations
 
 import datetime
+import io
+from pathlib import Path
 import re
 import uuid
 from html.parser import HTMLParser
@@ -20,6 +22,8 @@ URL_BHE_REFERER = "https://loa.sii.cl/cgi_IMT/TMBCOC_MenuConsultasContribRec.cgi
 URL_F29_REFERER = "https://www4.sii.cl/propuestaf29ui/"
 URL_F29_ADAPTER = "https://www4.sii.cl/propuestaf29ui/services/data/facadeAdapterService"
 NS_F29_ADAPTER = "cl.sii.sdi.lob.iva.propuestaf29.data.api.interfaces.FacadeAdapterService"
+URL_RFI_CONSULTA = "https://www4.sii.cl/rfiInternet/consulta/index.html"
+URL_RFI_BASE = "https://www4.sii.cl/rfiInternet"
 
 _ESTADOS_F29_VIGENTE_IDS = {1, 50, 67}  # VIGENTE=1, GIRO_PAGADO=50, PENDIENTE_ANULACION=67
 _ESTADOS_F29_NOMBRES = {
@@ -121,6 +125,66 @@ def _normalizar_rut_str(valor: str) -> str:
         return f"{cuerpo}-{dv}"
     except ValueError:
         return txt
+
+
+def validar_pdf_f29_bytes(
+    pdf_bytes: bytes | bytearray,
+    *,
+    folio: Optional[str] = None,
+    min_bytes: int = 4096,
+) -> Dict[str, Any]:
+    """Valida integridad estructural y contenido de un comprobante PDF F29 del SII (fail-closed).
+
+    Detecta descargas vacías (0 bytes), respuestas HTML de sesión expirada y streams Apache FOP
+    truncados sin marcador `%%EOF` (como el fallo headless del 19-12).
+    """
+    if not isinstance(pdf_bytes, (bytes, bytearray)):
+        raise ValueError("El contenido del PDF F29 debe ser bytes.")
+    raw = bytes(pdf_bytes)
+    n_bytes = len(raw)
+    if n_bytes == 0:
+        raise ValueError("PDF F29 vacío (0 bytes).")
+    if not raw.startswith(b"%PDF-"):
+        vista = raw[:80].decode("latin-1", "replace").strip()
+        raise ValueError(f"Respuesta del SII no es un PDF válido (cabecera={vista!r}).")
+    if n_bytes < int(min_bytes):
+        raise ValueError(f"PDF F29 truncado o incompleto ({n_bytes} bytes < mínimo {min_bytes} bytes).")
+    if b"%%EOF" not in raw[-1024:]:
+        raise ValueError(f"PDF F29 truncado prematuramente ({n_bytes} bytes sin marcador %%EOF).")
+
+    n_paginas = 0
+    texto_total = ""
+    try:
+        from pypdf import PdfReader  # dependencia opcional (declarada en [test] y presente en entorno SII)
+    except ImportError:
+        PdfReader = None  # type: ignore[assignment]
+
+    if PdfReader is not None:
+        try:
+            lector = PdfReader(io.BytesIO(raw))
+            n_paginas = len(lector.pages)
+            texto_total = "\n".join((p.extract_text() or "") for p in lector.pages).strip()
+        except Exception as exc:
+            raise ValueError(f"PDF F29 corrupto o ilegible por parser PDF: {type(exc).__name__}: {exc}") from exc
+        if n_paginas < 1:
+            raise ValueError("PDF F29 sin páginas.")
+        if len(texto_total) < 40:
+            raise ValueError("PDF F29 en blanco o sin texto extraíble.")
+        up_compacto = re.sub(r"\s+", " ", texto_total).upper()
+        if "FORMULARIO 29" not in up_compacto and "F29" not in up_compacto:
+            raise ValueError("El PDF descargado no corresponde a un Formulario 29 del SII.")
+        if folio:
+            fol_clean = re.sub(r"\D", "", str(folio))
+            txt_digits = re.sub(r"\D", "", texto_total)
+            if fol_clean and fol_clean not in txt_digits:
+                raise ValueError(f"El PDF F29 no contiene el folio esperado ({folio}).")
+
+    return {
+        "valido": True,
+        "bytes": n_bytes,
+        "paginas": n_paginas,
+        "tiene_eof": True,
+    }
 
 
 def _parsear_bhe_html(html: str) -> List[Dict[str, Any]]:
@@ -340,6 +404,7 @@ class ConectorTributarioSII:
                 fecha_pres = (
                     vigente.get("fechaPresentacion")
                     or vigente.get("declFechaPresentacion")
+                    or vigente.get("declFechaCreacion")
                     or vigente.get("fechaDeclaracion")
                     or vigente.get("fechaCreacion")
                     or None
@@ -350,10 +415,14 @@ class ConectorTributarioSII:
                     else vigente.get("totalPagar")
                     if vigente.get("totalPagar") is not None
                     else vigente.get("montoTotal")
+                    if vigente.get("montoTotal") is not None
+                    else vigente.get("monto")
                 )
+                cod_interno = vigente.get("codigo") or vigente.get("codInt")
                 estado_sii = str(
                     vigente.get("estadoDeclaracionDesc")
                     or vigente.get("glosaEstado")
+                    or vigente.get("estado")
                     or _ESTADOS_F29_NOMBRES.get(est_id, "VIGENTE")
                 )
                 return {
@@ -361,6 +430,7 @@ class ConectorTributarioSII:
                     "periodo": periodo,
                     "declarado": True,
                     "folio": str(folio) if folio is not None else None,
+                    "codigo_interno": str(cod_interno) if cod_interno is not None else None,
                     "fecha_presentacion": str(fecha_pres) if fecha_pres else None,
                     "monto_pagado": _parse_monto_cl(monto_raw),
                     "estado_sii": estado_sii,
@@ -489,13 +559,146 @@ class ConectorTributarioSII:
                 "disponible": True,
                 "rut": rut_fmt,
                 "periodo": periodo,
-                "tipo_propuesta": tipo_prop,
+                "tipo_propuesta": tipo_propuesta if "tipo_propuesta" in locals() else tipo_prop,
                 "codigos": codigos,
                 "codigos_administrativos": [
                     {"codigo": str(x.get("codigo")), "valor": x.get("valor")}
                     for x in (data.get("listCodAdministrativos") or [])
                     if isinstance(x, dict)
                 ],
+                "origen": "SII",
+            }
+        finally:
+            sesion.cerrar()
+
+    def descargar_pdf_f29(
+        self,
+        rut: str,
+        clave: Optional[str] = None,
+        anio: Optional[int] = None,
+        mes: Optional[int] = None,
+        *,
+        tipo: str = "compacto",
+        ruta_destino: Optional[str | Path] = None,
+        min_bytes: int = 4096,
+    ) -> Dict[str, Any]:
+        """Descarga por HTTP directo (sin popup ni navegador headless) y valida el PDF oficial del F29.
+
+        `tipo`:
+          - `'compacto'`: Formulario 29 Compacto (`rfiInternet/formCompacto`).
+          - `'solemne'`: Certificado Solemne de Declaración F29 (`rfiInternet/formSolemne`).
+        Valida cabecera `%PDF-`, marcador `%%EOF`, tamaño mínimo y lectura de páginas antes de
+        escribir atómicamente (`.tmp` -> destino), impidiendo archivos de 0 bytes o truncados.
+        """
+        cuerpo, dv = limpiar_rut(rut)
+        rut_fmt = f"{cuerpo}-{dv}"
+        anio_i, mes_i = _validar_anio_mes(anio, mes)
+        periodo = f"{anio_i:04d}-{mes_i:02d}"
+        tipo_norm = (tipo or "compacto").strip().lower()
+        if tipo_norm not in ("compacto", "solemne"):
+            raise ValueError("tipo debe ser 'compacto' o 'solemne'")
+
+        if self.sandbox:
+            return {
+                "rut": rut_fmt,
+                "periodo": periodo,
+                "declarado": False,
+                "descargado": False,
+                "tipo": tipo_norm,
+                "folio": None,
+                "ruta": None,
+                "bytes": 0,
+                "origen": "SANDBOX",
+            }
+
+        if not clave:
+            raise ValueError(
+                "Se requiere 'clave' tributaria para descargar PDF F29 del SII "
+                "(o instanciar ConectorTributarioSII(sandbox=True))."
+            )
+
+        sesion = SesionSII(timeout=30.0)
+        try:
+            sesion.iniciar_sesion(rut_fmt, clave)
+            resp_est = self._post_f29_rpc(
+                sesion,
+                "getDeclaracionConEstados",
+                {"rut": cuerpo, "dv": dv, "formId": "2", "mes": f"{mes_i:02d}", "anno": str(anio_i)},
+            )
+            lista = resp_est.get("data") if isinstance(resp_est.get("data"), list) else []
+            vigente = None
+            for item in lista:
+                if isinstance(item, dict) and item.get("estadoDeclaracionId") in _ESTADOS_F29_VIGENTE_IDS and item.get("enNegocio", True):
+                    vigente = item
+                    break
+
+            if vigente is None:
+                return {
+                    "rut": rut_fmt,
+                    "periodo": periodo,
+                    "declarado": False,
+                    "descargado": False,
+                    "tipo": tipo_norm,
+                    "folio": None,
+                    "ruta": None,
+                    "bytes": 0,
+                    "origen": "SII",
+                }
+
+            folio = str(
+                vigente.get("folio")
+                or vigente.get("declFolio")
+                or vigente.get("folioDeclaracion")
+                or vigente.get("nroFolio")
+                or ""
+            ).strip()
+            cod_int = str(vigente.get("codigo") or vigente.get("codInt") or "").strip()
+            if not folio:
+                raise RuntimeError(f"SII reporta F29 vigente en {periodo} pero sin número de folio.")
+
+            # Inicializar contexto de cookies de rfiInternet
+            sesion.client.get(URL_RFI_CONSULTA)
+
+            if tipo_norm == "compacto":
+                if not cod_int:
+                    raise RuntimeError(
+                        f"SII no retornó código interno (codInt) para F29 folio {folio}; use tipo='solemne'."
+                    )
+                url_pdf = f"{URL_RFI_BASE}/formCompacto?folio={folio}&rut={cuerpo}&form=029&codInt={cod_int}"
+            else:
+                url_pdf = f"{URL_RFI_BASE}/formSolemne?folio={folio}&rut={cuerpo}&dv={dv}&form=029"
+
+            resp_pdf = sesion.client.get(url_pdf, headers={"Referer": URL_RFI_CONSULTA})
+            if resp_pdf.status_code != 200:
+                raise RuntimeError(f"Error HTTP {resp_pdf.status_code} descargando PDF F29 ({tipo_norm}) folio {folio}")
+
+            pdf_bytes = resp_pdf.content
+            meta_pdf = validar_pdf_f29_bytes(pdf_bytes, folio=folio, min_bytes=min_bytes)
+
+            ruta_str: Optional[str] = None
+            if ruta_destino is not None:
+                dest = Path(ruta_destino)
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                tmp = dest.with_name(f"{dest.name}.tmp")
+                tmp.write_bytes(pdf_bytes)
+                if tmp.stat().st_size != len(pdf_bytes):
+                    tmp.unlink(missing_ok=True)
+                    raise RuntimeError("Escritura incompleta en archivo temporal del PDF F29.")
+                tmp.replace(dest)
+                ruta_str = str(dest)
+
+            return {
+                "rut": rut_fmt,
+                "periodo": periodo,
+                "declarado": True,
+                "descargado": True,
+                "tipo": tipo_norm,
+                "folio": folio,
+                "codigo_interno": cod_int or None,
+                "ruta": ruta_str,
+                "bytes": meta_pdf["bytes"],
+                "paginas": meta_pdf["paginas"],
+                "pdf_bytes": pdf_bytes if ruta_destino is None else None,
                 "origen": "SII",
             }
         finally:

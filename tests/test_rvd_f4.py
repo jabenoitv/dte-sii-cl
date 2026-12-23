@@ -120,6 +120,72 @@ class TestRVD(unittest.TestCase):
         with self.assertRaises(ErrorDTE):
             construir_consumo_folios(resumenes, rut_emisor="76111111-6", rut_envia="11111111-1", fecha="2026-12-04")
 
+    def test_rvd_es_obligatorio_y_guardia_reparo_250_cliente_sii(self):
+        from dte_sii import ClienteSII, ErrorClienteSII, rvd_es_obligatorio
+
+        self.assertTrue(rvd_es_obligatorio("2022-07-31"))
+        self.assertFalse(rvd_es_obligatorio("2022-08-01"))
+        self.assertFalse(rvd_es_obligatorio("2026-12-16"))
+
+        boletas = [self._boleta(39, 1, 11900)]
+        rvd_post = construir_rvd_desde_boletas(
+            boletas, rut_emisor="76111111-6", rut_envia="11111111-1", fecha="2026-12-16", cert=self.cert
+        )
+        llamadas_red = []
+
+        def fake_http(url, data, headers, timeout):
+            llamadas_red.append(url)
+            return b"<RECEPCIONDTE><STATUS>0</STATUS><TRACKID>998877</TRACKID></RECEPCIONDTE>"
+
+        cli = ClienteSII(ambiente="certificacion", min_intervalo_seg=0, transporte_http=fake_http)
+        with self.assertRaises(ErrorClienteSII) as ctx:
+            cli.enviar_envio_dte("11111111-1", "76111111-6", rvd_post, token="TK1")
+        self.assertIn("250", str(ctx.exception))
+        self.assertEqual(llamadas_red, [])
+
+        # Si se autoriza explícitamente para un caso legado, pasa el guardia
+        res_ok = cli.enviar_envio_dte(
+            "11111111-1",
+            "76111111-6",
+            rvd_post,
+            token="TK1",
+            permitir_rvd_post_202208=True,
+        )
+        self.assertEqual(res_ok.track_id, "998877")
+        self.assertEqual(len(llamadas_red), 1)
+
+    def test_caf_validar_ambiente_idk_100_vs_300(self):
+        import tempfile
+        from dte_sii import AlmacenCAF, ErrorCAF, parsear_caf_xml
+        from dte_sii.caf import generar_caf_prueba
+
+        xml_100, _ = generar_caf_prueba(rut_emisor="78533662-3", tipo_dte=39, folio_desde=1, folio_hasta=50)
+        caf_cert = parsear_caf_xml(xml_100)
+        self.assertEqual(caf_cert.idk, 100)
+        self.assertFalse(caf_cert.es_produccion)
+        caf_cert.validar_ambiente("certificacion")
+        with self.assertRaises(ErrorCAF):
+            caf_cert.validar_ambiente("produccion")
+
+        xml_300 = xml_100.replace("<IDK>100</IDK>", "<IDK>300</IDK>")
+        caf_prod = parsear_caf_xml(xml_300)
+        self.assertEqual(caf_prod.idk, 300)
+        self.assertTrue(caf_prod.es_produccion)
+        caf_prod.validar_ambiente("produccion")
+        with self.assertRaises(ErrorCAF):
+            caf_prod.validar_ambiente("certificacion")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            alm = AlmacenCAF(f"{tmp}/folios.db")
+            with self.assertRaises(ErrorCAF):
+                alm.cargar_caf(xml_100, ambiente_esperado="produccion")
+            alm.cargar_caf(xml_300, ambiente_esperado="produccion")
+            folio, info = alm.asignar_siguiente_folio(
+                "78533662-3", 39, rut_receptor="66666666-6", monto_total=9990, ambiente_esperado="produccion"
+            )
+            self.assertEqual(folio, 1)
+            self.assertTrue(info.es_produccion)
+
 
 if __name__ == "__main__":
     unittest.main()

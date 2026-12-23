@@ -65,8 +65,8 @@ class TestCertificacionBoleta(unittest.TestCase):
         # Segunda boleta: 2 ítems
         self.assertEqual(len(boletas[1].items), 2)
 
-    def test_empaquetar_certificacion_valida_xsd(self):
-        paquete = empaquetar_certificacion_boleta(
+    def test_empaquetar_certificacion_omite_rvd_por_defecto_post_202208_y_valida_xsd(self):
+        paquete_def = empaquetar_certificacion_boleta(
             SET_BOLETA_TXT,
             emisor=self.emisor,
             cafs_por_tipo={39: self.caf39, 41: self.caf41},
@@ -74,15 +74,39 @@ class TestCertificacionBoleta(unittest.TestCase):
             rut_envia="11111111-1",
             fecha_emision="2026-12-04",
         )
-        self.assertEqual(paquete["n_boletas"], 3)
-        # empaquetar ya valida ambos XSD internamente; revalidamos aquí para dejarlo explícito.
-        ok_env, err_env = validar_contra_xsd(paquete["envio_boleta_xml"], "EnvioBOLETA_v11.xsd")
+        self.assertEqual(paquete_def["n_boletas"], 3)
+        self.assertTrue(paquete_def["rvd_omitido"])
+        self.assertIsNone(paquete_def["rvd_xml"])
+        ok_env, err_env = validar_contra_xsd(paquete_def["envio_boleta_xml"], "EnvioBOLETA_v11.xsd")
         self.assertTrue(ok_env, f"EnvioBOLETA del set inválido: {err_env}")
-        ok_rvd, err_rvd = validar_contra_xsd(paquete["rvd_xml"], "ConsumoFolio_v10.xsd")
+        self.assertEqual(paquete_def["envio_boleta_xml"].count("<Documento "), 3)
+
+        # Con incluir_rvd=True (o fecha histórica < 2022-08-01) sigue generando y validando ConsumoFolio_v10.xsd
+        paquete_rvd = empaquetar_certificacion_boleta(
+            SET_BOLETA_TXT,
+            emisor=self.emisor,
+            cafs_por_tipo={39: self.caf39, 41: self.caf41},
+            cert=self.cert,
+            rut_envia="11111111-1",
+            fecha_emision="2026-12-04",
+            incluir_rvd=True,
+        )
+        self.assertFalse(paquete_rvd["rvd_omitido"])
+        self.assertIsNotNone(paquete_rvd["rvd_xml"])
+        ok_rvd, err_rvd = validar_contra_xsd(paquete_rvd["rvd_xml"], "ConsumoFolio_v10.xsd")
         self.assertTrue(ok_rvd, f"RVD del set inválido: {err_rvd}")
-        # El EnvioBOLETA lleva las 3 boletas; el RVD resume 2 tipos (39 y 41)
-        self.assertEqual(paquete["envio_boleta_xml"].count("<Documento "), 3)
-        self.assertEqual(paquete["rvd_xml"].count("<Resumen>"), 2)
+        self.assertEqual(paquete_rvd["rvd_xml"].count("<Resumen>"), 2)
+
+        paquete_hist = empaquetar_certificacion_boleta(
+            SET_BOLETA_TXT,
+            emisor=self.emisor,
+            cafs_por_tipo={39: self.caf39, 41: self.caf41},
+            cert=self.cert,
+            rut_envia="11111111-1",
+            fecha_emision="2022-07-31",
+        )
+        self.assertFalse(paquete_hist["rvd_omitido"])
+        self.assertIsNotNone(paquete_hist["rvd_xml"])
 
     def test_set_boleta_real_sii_casos_1_a_5_valida_xsd(self):
         set_real = """\
@@ -143,6 +167,8 @@ Debe referenciar el caso correspondiente a cada boleta en el XML. Ejemplo:
         boletas = paquete["boletas"]
         envio_xml = paquete["envio_boleta_xml"]
         self.assertEqual(len(boletas), 5)
+        self.assertTrue(paquete["rvd_omitido"])
+        self.assertIsNone(paquete["rvd_xml"])
         self.assertEqual([b.folio for b in boletas], [1, 2, 3, 4, 5])
         self.assertEqual(boletas[2].items[0].nombre, "Sandwic")
         # CASO-4: afecto 12720 (Neto 10689 + IVA 2031) + exento 2000 = 14720
@@ -157,8 +183,6 @@ Debe referenciar el caso correspondiente a cada boleta en el XML. Ejemplo:
             self.assertIn(f"<CodRef>SET</CodRef>\n<RazonRef>CASO-{n}</RazonRef>", envio_xml)
         ok_env, err_env = validar_contra_xsd(envio_xml, "EnvioBOLETA_v11.xsd")
         self.assertTrue(ok_env, f"EnvioBOLETA real inválido: {err_env}")
-        ok_rvd, err_rvd = validar_contra_xsd(paquete["rvd_xml"], "ConsumoFolio_v10.xsd")
-        self.assertTrue(ok_rvd, f"RVD real inválido: {err_rvd}")
 
 
 if __name__ == "__main__":

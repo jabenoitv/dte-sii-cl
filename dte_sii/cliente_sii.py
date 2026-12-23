@@ -362,6 +362,8 @@ class ClienteSII:
         envio_xml: str | bytes,
         token: Optional[str] = None,
         nombre_archivo: str = "envio_dte.xml",
+        *,
+        permitir_rvd_post_202208: bool = False,
     ) -> RespuestaUploadSII:
         """Envía un sobre `<EnvioDTE>` firmado a `/cgi_dte/UPL/DTEUpload` y retorna el `TRACKID` de recepción."""
         texto_xml = envio_xml.decode("iso-8859-1") if isinstance(envio_xml, bytes) else envio_xml
@@ -373,6 +375,16 @@ class ClienteSII:
                 "Bloqueo de seguridad: se intentó enviar al ambiente de PRODUCCIÓN (palena.sii.cl) "
                 "un DTE timbrado con un CAF de pruebas (<IDK>100</IDK>)."
             )
+
+        # Barrera preventiva Reparo SII 250 (Res. Ex. SII N° 53/2022):
+        # El envío de <ConsumoFolios> (RVD de boletas) no es obligatorio desde 2022-08-01 y provoca Reparo 250.
+        if "<ConsumoFolios" in texto_xml and not permitir_rvd_post_202208:
+            m_fch = re.search(r"<FchInicio>\s*(\d{4}-\d{2}-\d{2})\s*</FchInicio>", texto_xml)
+            if m_fch and m_fch.group(1) >= "2022-08-01":
+                raise ErrorClienteSII(
+                    f"Bloqueo preventivo Reparo SII 250 (Res. Ex. SII N° 53/2022): el envío de RVD "
+                    f"(<ConsumoFolios>) con FchInicio={m_fch.group(1)} no es obligatorio desde 2022-08-01."
+                )
 
         tk = token or self.obtener_token()
         cuerpo, content_type = construir_multipart_dte_upload(

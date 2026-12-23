@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from .boleta import BoletaElectronica
@@ -19,6 +19,22 @@ from .xml_dte import ErrorDTE, _fmt_dec
 
 # Tipos aceptados en el RVD según ConsumoFolio_v10.xsd (TipoConsumoType).
 TIPOS_RVD_VALIDOS = {39, 41, 61}
+
+# Resolución Exenta SII N° 53 (2022): desde el 01-08-2022 se elimina la obligación de enviar
+# el Reporte de Consumo de Folios / RVD (<ConsumoFolios>) para Boletas Electrónicas (39/41).
+# Enviarlo con FchInicio >= 2022-08-01 provoca Reparo SII código 250.
+FECHA_FIN_OBLIGACION_RVD = "2022-08-01"
+
+
+def rvd_es_obligatorio(fecha: str | date) -> bool:
+    """Retorna True solo para fechas previas al 2022-08-01 (Res. Ex. SII N° 53/2022)."""
+    if isinstance(fecha, date):
+        f_iso = fecha.isoformat()
+    else:
+        f_iso = str(fecha or "").strip()[:10]
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", f_iso):
+        raise ErrorValidacionDTE(f"Fecha RVD inválida '{fecha}' (se esperaba YYYY-MM-DD)")
+    return f_iso < FECHA_FIN_OBLIGACION_RVD
 
 
 @dataclass

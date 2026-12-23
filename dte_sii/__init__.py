@@ -32,11 +32,13 @@ from .boleta import (
     firmar_envio_boleta_xml,
 )
 from .rvd import (
+    FECHA_FIN_OBLIGACION_RVD,
     ResumenConsumo,
     construir_consumo_folios,
     construir_rvd_desde_boletas,
     firmar_consumo_folios_xml,
     resumir_boletas,
+    rvd_es_obligatorio,
 )
 from .pdf_dte import generar_pdf417_png_bytes, renderizar_boleta_pdf, renderizar_pdf_dte
 from .cliente_boleta import (
@@ -97,6 +99,7 @@ __all__ = [
     "ErrorDTE",
     "EstadoDTESII",
     "EstadoEnvioSII",
+    "FECHA_FIN_OBLIGACION_RVD",
     "ItemDetalle",
     "RecepcionEnvioDTE",
     "ResumenConsumo",
@@ -138,6 +141,7 @@ __all__ = [
     "procesar_envio_intercambio_recibido",
     "renderizar_boleta_pdf",
     "resumir_boletas",
+    "rvd_es_obligatorio",
     "renderizar_pdf_dte",
     "validar_contra_xsd",
     "validar_rut",

@@ -31,7 +31,7 @@ from .caf import CAFInfo
 from .certificacion import parsear_set_pruebas_txt
 from .firma import CertFirma
 from .modelos import EmisorDTE, ItemDetalle
-from .rvd import construir_rvd_desde_boletas
+from .rvd import FECHA_FIN_OBLIGACION_RVD, construir_rvd_desde_boletas, rvd_es_obligatorio
 from .xml_dte import ErrorDTE, validar_contra_xsd
 
 # Glosas del set de boleta -> tipo DTE. El SII rotula las boletas de distintas formas; se cubren las usuales.
@@ -251,13 +251,17 @@ def empaquetar_certificacion_boleta(
     nro_resol: int = 0,
     sec_envio: int = 1,
     validar: bool = True,
+    incluir_rvd: Optional[bool] = None,
 ) -> dict[str, object]:
-    """Arma el paquete OFFLINE de certificación de boleta: <EnvioBOLETA> del set + RVD, validados contra XSD.
+    """Arma el paquete OFFLINE de certificación de boleta: <EnvioBOLETA> del set (+ RVD solo si corresponde).
 
-    NO envía nada al SII. Devuelve los XML listos para que Javier los suba manualmente (o para F3/F4-envío
-    supervisado). Si `validar`, exige que ambos validen contra sus XSD oficiales.
+    Desde el `2022-08-01` (Res. Ex. SII N° 53/2022), el envío de `<ConsumoFolios>` (RVD) NO es obligatorio
+    y subirlo a Maullín/Palena genera el Reparo SII `250` (`FOLMAIL..._REPARO.txt`). Por ello, cuando
+    `incluir_rvd` es `None` (por defecto), solo se genera `rvd_xml` si `fecha_emision < '2022-08-01'`.
+    Pase `incluir_rvd=True` únicamente para pruebas offline explícitas de esquema `ConsumoFolio_v10.xsd`.
     """
     f_emis = fecha_emision or date.today().isoformat()
+    generar_rvd = rvd_es_obligatorio(f_emis) if incluir_rvd is None else bool(incluir_rvd)
     boletas, dtes_xml, envio_xml = construir_envio_set_boleta(
         contenido_txt=contenido_txt,
         emisor=emisor,
@@ -268,28 +272,39 @@ def empaquetar_certificacion_boleta(
         fch_resol=fch_resol,
         nro_resol=nro_resol,
     )
-    rvd_xml = construir_rvd_desde_boletas(
-        boletas,
-        rut_emisor=emisor.rut,
-        rut_envia=rut_envia,
-        fecha=f_emis,
-        fch_resol=fch_resol or f_emis,
-        nro_resol=nro_resol,
-        sec_envio=sec_envio,
-        cert=cert,
-    )
+    rvd_xml: Optional[str] = None
+    rvd_motivo = ""
+    if generar_rvd:
+        rvd_xml = construir_rvd_desde_boletas(
+            boletas,
+            rut_emisor=emisor.rut,
+            rut_envia=rut_envia,
+            fecha=f_emis,
+            fch_resol=fch_resol or f_emis,
+            nro_resol=nro_resol,
+            sec_envio=sec_envio,
+            cert=cert,
+        )
+    else:
+        rvd_motivo = (
+            f"Omitido por Res. Ex. SII N° 53/2022: RVD (<ConsumoFolios>) no es obligatorio desde "
+            f"{FECHA_FIN_OBLIGACION_RVD} (evita Reparo SII 250)."
+        )
 
     if validar:
         ok_env, err_env = validar_contra_xsd(envio_xml, "EnvioBOLETA_v11.xsd")
         if not ok_env:
             raise ErrorDTE(f"EnvioBOLETA del set no valida contra XSD: {err_env}")
-        ok_rvd, err_rvd = validar_contra_xsd(rvd_xml, "ConsumoFolio_v10.xsd")
-        if not ok_rvd:
-            raise ErrorDTE(f"RVD del set no valida contra XSD: {err_rvd}")
+        if rvd_xml is not None:
+            ok_rvd, err_rvd = validar_contra_xsd(rvd_xml, "ConsumoFolio_v10.xsd")
+            if not ok_rvd:
+                raise ErrorDTE(f"RVD del set no valida contra XSD: {err_rvd}")
 
     return {
         "boletas": boletas,
         "envio_boleta_xml": envio_xml,
         "rvd_xml": rvd_xml,
+        "rvd_omitido": rvd_xml is None,
+        "rvd_motivo": rvd_motivo,
         "n_boletas": len(boletas),
     }
